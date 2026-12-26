@@ -1,0 +1,2304 @@
+// =====================================================================
+//  NewtonGammon  -  NewtonScript source for NTK 1.6.x
+//  Target: MessagePad 2000/2100 (Newton OS 2.1), works in Einstein.
+//
+//  A client for FIBS, the First Internet Backgammon Server
+//  (fibs.com, port 4321), using its CLIP client protocol.
+//  Needs Newton Internet Enabler 1.1 or 2.0.
+//
+//  HOW TO BUILD: see README.md.  Short version: this text file goes
+//  ABOVE the layout in the NTK project, and the layout's base view
+//  (a plain clView) gets this one-line afterScript:
+//
+//      foreach slot, val in kBgBase do thisView.(slot) := val;
+//
+//  Plain ASCII on purpose (NTK reads MacRoman text files).
+// =====================================================================
+
+// Version shown in About. Bumped with every change; see CHANGELOG.md.
+DefConst('kBgVersion, "1.0.4");
+
+// what we tell FIBS we are (no spaces, 20 characters at most)
+DefConst('kBgClientName, "NewtonGammon_1.0");
+DefConst('kBgClipVersion, "1008");
+
+DefConst('kBgFrameStyle, {penSize: 2, penPattern: vfBlack, fillPattern: vfWhite});
+DefConst('kBgLineStyle,  {penSize: 1, penPattern: vfBlack});
+DefConst('kBgWhiteLine,  {penSize: 1, penPattern: vfWhite});
+DefConst('kBgDarkPoint,  {penSize: 1, penPattern: vfBlack, fillPattern: vfGray});
+DefConst('kBgLightPoint, {penSize: 1, penPattern: vfBlack, fillPattern: vfWhite});
+DefConst('kBgBarStyle,   {penSize: 1, penPattern: vfBlack, fillPattern: vfLtGray});
+DefConst('kBgBlackStyle, {penSize: 1, penPattern: vfBlack, fillPattern: vfBlack});
+DefConst('kBgWhiteStyle, {penSize: 1, penPattern: vfBlack, fillPattern: vfWhite});
+DefConst('kBgUsedStyle,  {penSize: 1, penPattern: vfGray, fillPattern: vfLtGray});
+DefConst('kBgSelStyle,   {penSize: 2, penPattern: vfBlack});
+
+// Where the spots go on each die face, as [column, row] steps from the middle
+DefConst('kBgPips, [
+    [],
+    [[0,0]],
+    [[-1,-1], [1,1]],
+    [[-1,-1], [0,0], [1,1]],
+    [[-1,-1], [1,-1], [-1,1], [1,1]],
+    [[-1,-1], [1,-1], [0,0], [-1,1], [1,1]],
+    [[-1,-1], [1,-1], [-1,0], [1,0], [-1,1], [1,1]]
+]);
+
+// Small numbers are drawn as line segments [x1, y1, x2, y2] on a 4 x 8 grid
+DefConst('kBgSegs, [
+    [0,0,4,0], [4,0,4,4], [4,4,4,8], [0,8,4,8], [0,4,0,8], [0,0,0,4], [0,4,4,4]
+]);
+DefConst('kBgDigits, [
+    [0,1,2,3,4,5], [1,2], [0,1,6,4,3], [0,1,6,2,3], [5,6,1,2],
+    [0,5,6,2,3], [0,5,6,4,3,2], [0,1,2], [0,1,2,3,4,5,6], [0,1,5,6,2,3]
+]);
+
+DefConst('kBgLengthItems, [
+    "1 point", "3 points", "5 points", "7 points", "9 points",
+    "Unlimited", "Resume saved match"
+]);
+DefConst('kBgLengthArgs, ["1", "3", "5", "7", "9", "unlimited", nil]);
+
+DefConst('kBgResignItems, ["Resign 1 game", "Resign a gammon",
+    "Resign a backgammon", "Don't resign"]);
+DefConst('kBgResignArgs, ["n", "g", "b", nil]);
+
+DefConst('kBgPlayersPerPage, 14);
+DefConst('kBgMaxLog, 40);
+
+// A stone landing on a wooden board: 0.09 s of 8-bit samples at the
+// Newton's 22 kHz rate (offset binary, 0x80 = silence), generated for
+// NewtonGo.  Used instead of ROM_click, which in Einstein played only once.
+DefConst('kBgTickSound, {
+    sndFrameType: 'simpleSound,
+    samples: MakeBinaryFromHex(
+    "80838A828A83727A70745144639895A2B6B9865B715D8458495C7FA7A3CBC381"
+    "52324659717584918997CBC6845B4553555DA1A09F9485A7988D715951375F98"
+    "C0B5A69E8F876776726349518BBBB1AF9A7F5A5C617368605C87A4B7BEB98756"
+    "415F786E6F7E8B929BAAAD905B4453626F89A39C948C9FA88B6750524D5D88AE"
+    "B29481858478686E63505A85B0B6A99783705D63757366627FA7AEA7A1866551"
+    "5B767D77798D979B9FA3936A4C526B7C84949B90858E9A91705557637186A3AC"
+    "9881818983706766616783A7B5A2887E756D6A7277706B7D9DABA494826E5B5D"
+    "73837E7885959B9B978D7054546C81888B93928C89918E765B5868798898A398"
+    "837C82857767656B71819AAB9F867876756F717676727C96A7A18C7D71666471"
+    "82847C7F8F9B978F8574605B6D848C898B908D8989897A645B6A7F8B92989586"
+    "7B7E847C6C666D798494A09C8776747876727478797E8EA09E8A79716E6C727F"
+    "85807E8A97978B7F7569636E828D8A868A8D8A86837B6C626B808D90908F887E"
+    "7C817F72696E7D88909796887773797B7673787D818B97998B78707173757C84"
+    "83808592958B7C746F6C71808C8B84858B8B857F7A71696E7F8D908C8987817C"
+    "7D7E776D6F7D898F9190887B74787D7A75777E858A90938A7A7073787A7C8184"
+    "83848C918B7C737172757E888B8582878B867E787470727D8B8F8A8584837E7C"
+    "7C7973727C898F8D8A867E77777D7D78777D868A8C8E897D73737A7D7D7E8284"
+    "85888D8A7E7372767A7E858986828488877F777575767D888D8A838182817D7B"
+    "7A77757B878E8C87837F7A787C7E7B787C858A8B89867E76747A7F7F7E808486"
+    "878988807673777D8083868683828586807875777A7E858B89838081827E7B7A"
+    "79797C858C8B85807E7C7A7B7E7D7B7C838A8A87837F79767A7F817F7F838686"
+    "8685807875787E8182848584828384817A76787C80848888847F8081807C797A"
+    "7C7E83898A857F7E7E7D7C7D7E7D7D82888986817E7B797A7F81807F81858685"
+    "83807B77797E8283828384838282817C78787D8183858684807F80807D7A7A7D"
+    "80838688857F7D7E7E7D7D7E7E7F81868885807D7C7B7C7E81817F8084868481"
+    "7F7C797A7E8283828283838281807D7A797D8284848483817F7F807E7B7B7D81"
+    "83858684807D7D7F7E7D7D7F8081848685807D7C7D7D7E80818080838584817E"
+    "7C7B7B7E82838281828382817F7E7B7B7D828483828281807F807F7D7B7D8183"
+    "848483807E7D7F7F7E7D7F8082838584817D7C7D7E7F7F818181828484817E7C"
+    "7D7D7E81838281818282817F7E7D7C7E818383828181807F7F7F7E7C7D818383"
+    "8382817E7E7F807F7E7E8082838383817E7D7E7F7F7F808181818383817E7D7D"
+    "7E7F80828281808182817F7E7D7D7E81838382808080807F7F7E7D7E80838382"
+    "81807F7E7E7F7F7E7E8082838282817F7D7E7F8080808181818282817F7D7D7F"
+    "8080818281808182817F7E7E7E7F80828382808080807F7F7E7E7E8082838281"
+    "807F7F7F7F807F7F8082838281807F7E7E7F8080808081828181817F7E7D7F80"
+    "80818181818181817F7E7E7F808081828180808080807F7E7F7F808182828080"
+    "7F7F7F7F7F7F7F8081828281807F7F7E7F8080808081828181807F7E7E7F8081"
+    "81818181818181807E7E7F808181818180808080807F7E7F8080818282807F7F"
+    "807F7F7F80808081828281807F7F7F7F8080808080818181807F7F7E7F808181"
+    "808181818080807F7E7F808181818180808080807F7F7F808081818181807F80"
+    "807F7F80808081818181807F7F7F7F8080808080818181807F7F7F7F80818180"
+    "8081818080807F7F7F80818181818080808080807F7F808181818180807F8080"
+    "807F7F808081818181807F7F80808080808080818181807F7F7F7F8080818080"
+    "80818080807F7F7F80818181808080808080807F7F808081818180807F7F8080"
+    "807F808081818181807F7F80808080808080808181807F7F7F80808081808080"
+    "808080807F7F7F80808181808080808080807F7F808081818080808080808080"
+    "80808081818180807F7F80808080808080808080807F7F7F8080808080808080"
+    "8080807F7F808080818180808080808080808080808181808080808080808080"
+    "80808181808080807F8080808080808080808080807F80808080808080808080"
+    "80807F8080808080808080808080808080808080818180808080808080808080"
+    "80808180808080808080808080808080808080807F8080808080808080808080"
+    "8080808080808080808080808080808080808080808080808080808080808080"
+    "8080808080808080808080808080808080808080808080808080808080808080"
+    "8080808080808080808080808080808080808080808080808080808080808080"
+    "8080808080808080808080808080808080808080808080808080808080808080"
+    "8080808080808080808080808080808080808080808080808080808080808080"
+    "8080808080808080808080808080808080808080808080808080808080808080"
+    "8080808080808080808080808080808080808080808080808080808080808080"
+    "8080808080808080808080808080808080808080808080808080808080808080"
+    "8080808080808080808080808080808080808080808080808080808080808080"
+    "8080808080808080808080808080808080808080808080808080808080808080"
+    "808080808080808080808080808080808080808080808080808080808080", 'samples),
+    samplingRate: 22026.43,
+    dataType: 1,            // 8-bit samples
+    compressionType: 0      // uncompressed
+});
+
+DefConst('kBgHelpText,
+    "You play black, moving toward the lower right. Tap a checker, then where it should go (framed). Tap it twice to use the larger die. Undo takes a step back; Send plays the move.");
+
+DefConst('kBgAboutText,
+    "Version " & kBgVersion & "\n(C) 2026 - Marisa Giancarla\ninfo@newtoncity.org\nhttps://newtoncity.org");
+
+// ---------------------------------------------------------------------
+//  Child view templates
+// ---------------------------------------------------------------------
+
+DefConst('kBgStatusTemplate, {
+    _proto: protoStaticText,
+    text: "",
+    viewFont: ROM_fontSystem10Bold,
+    viewJustify: vjCenterH,
+    viewSetupFormScript: func() self.viewBounds := bgBase:Layout().status,
+    viewSetupDoneScript: func() bgBase.statusView := self
+});
+
+DefConst('kBgTheirTemplate, {
+    _proto: protoStaticText,
+    text: "",
+    viewFont: ROM_fontSystem9,
+    viewJustify: vjCenterH + oneLineOnly,
+    viewSetupFormScript: func() self.viewBounds := bgBase:Layout().their,
+    viewSetupDoneScript: func() bgBase.theirView := self
+});
+
+DefConst('kBgMineTemplate, {
+    _proto: protoStaticText,
+    text: "",
+    viewFont: ROM_fontSystem9,
+    viewJustify: vjCenterH + oneLineOnly,
+    viewSetupFormScript: func() self.viewBounds := bgBase:Layout().mine,
+    viewSetupDoneScript: func() bgBase.mineView := self
+});
+
+DefConst('kBgLogTemplate, {
+    _proto: protoStaticText,
+    text: "",
+    viewFont: ROM_fontSystem9,
+    viewJustify: vjLeftH,
+    viewSetupFormScript: func() self.viewBounds := bgBase:Layout().logBox,
+    viewSetupDoneScript: func() bgBase.logView := self
+});
+
+DefConst('kBgBoardTemplate, {
+    viewClass: clView,
+    viewFlags: vVisible + vClickable,
+    viewFormat: vfNone,
+    viewSetupFormScript: func() self.viewBounds := bgBase:Layout().board,
+    viewSetupDoneScript: func() bgBase.boardView := self,
+    viewDrawScript: func() bgBase:DrawBoard(self),
+    viewClickScript: func(unit)
+    begin
+        bgBase:BoardTap(self, GetPoint(firstX, unit), GetPoint(firstY, unit));
+        true;
+    end
+});
+
+// The three game buttons change with the state of the game (see Actions)
+DefConst('kBgActionButton, {
+    _proto: protoTextButton,
+    text: "",
+    actionIndex: 0,
+    viewSetupFormScript: func()
+        self.viewBounds := bgBase:Layout().acts[self.actionIndex],
+    viewSetupDoneScript: func() bgBase.actBtns[self.actionIndex] := self,
+    buttonClickScript: func() bgBase:DoAction(self.actionIndex, self)
+});
+DefConst('kBgAction0, {_proto: kBgActionButton, actionIndex: 0});
+DefConst('kBgAction1, {_proto: kBgActionButton, actionIndex: 1});
+DefConst('kBgAction2, {_proto: kBgActionButton, actionIndex: 2});
+
+// The standard "i" button in the lower left corner
+DefConst('kBgInfoButton, {
+    _proto: protoInfoButton,
+    viewFlags: vVisible + vClickable,
+    viewJustify: vjCenterH + vjCenterV,
+    viewSetupFormScript: func()
+    begin
+        local vb, w, h;
+        inherited:?viewSetupFormScript();   // let the proto set up its icon
+        vb := self.viewBounds;
+        w := vb.right - vb.left;
+        h := vb.bottom - vb.top;
+        if w <= 0 or h <= 0 then
+        begin
+            w := 18;
+            h := 16;
+        end;
+        self.viewBounds := RelBounds(6, bgBase:Layout().btnTop + (16 - h) div 2, w, h);
+    end,
+    DoInfoAbout: func() bgBase:ShowAbout(),
+    DoInfoHelp: func() bgBase:ShowHelp(),
+    DoInfoPrefs: func() bgBase:ShowPrefs()
+});
+
+DefConst('kBgPlayersButton, {
+    _proto: protoTextButton,
+    text: "Players",
+    viewSetupFormScript: func()
+        self.viewBounds := RelBounds(28, bgBase:Layout().btnTop, 50, 16),
+    viewSetupDoneScript: func() bgBase.playersBtn := self,
+    buttonClickScript: func() bgBase:DoPlayers()
+});
+
+DefConst('kBgReadyButton, {
+    _proto: protoTextButton,
+    text: "Get ready",
+    viewSetupFormScript: func()
+        self.viewBounds := RelBounds(82, bgBase:Layout().btnTop, 60, 16),
+    viewSetupDoneScript: func() bgBase.readyBtn := self,
+    buttonClickScript: func() bgBase:DoReady()
+});
+
+DefConst('kBgChatButton, {
+    _proto: protoTextButton,
+    text: "Chat",
+    viewSetupFormScript: func()
+        self.viewBounds := RelBounds(146, bgBase:Layout().btnTop, 38, 16),
+    viewSetupDoneScript: func() bgBase.chatBtn := self,
+    buttonClickScript: func() bgBase:ShowChat()
+});
+
+DefConst('kBgNetButton, {
+    _proto: protoTextButton,
+    text: "Connect",
+    viewSetupFormScript: func()
+        self.viewBounds := RelBounds(188, bgBase:Layout().btnTop, 52, 16),
+    viewSetupDoneScript: func() bgBase.netBtn := self,
+    buttonClickScript: func() bgBase:DoOnline()
+});
+
+DefConst('kBgCloseBox, {
+    _proto: protoCloseBox,
+    viewJustify: vjParentRightH + vjParentBottomV,
+    viewBounds: {left: -22, top: -24, right: -6, bottom: -6},
+    buttonClickScript: func() bgBase:Close()
+});
+
+// ---------------------------------------------------------------------
+//  Network constants and slips
+//
+//  No NIE developer files are needed: the endpoint options are spelled
+//  out below, as in NewtonGo and in Simon Bell's MailV.
+// ---------------------------------------------------------------------
+
+DefConst('kBgTCP, 1);                 // NIE 'itsv' transport: TCP=1, UDP=2
+DefConst('kBgEventDisconnect, 2);     // endpoint event codes (Transport.h)
+DefConst('kBgEventRelease, 3);
+DefConst('kBgCRLF, "\u000D000A\u");
+
+// Settings the client relies on: [position in FIBS's "2" line, wanted, name]
+DefConst('kBgToggles, [
+    [3, "1", "autoboard"],      // send the board after every move
+    [7, "0", "bell"],
+    [9, "1", "double"],         // ask before rolling, so we can double
+    [12, "1", "moreboards"],    // send the board after every roll
+    [14, "1", "notify"]         // tell us when players log out
+]);
+
+DefConst('kBgPrefsSlip, {
+    _proto: protoFloatNGo,
+    viewJustify: vjParentCenterH + vjParentCenterV,
+    viewBounds: {left: 0, top: 0, right: 220, bottom: 84},
+    viewQuitScript: func()
+    begin
+        bgBase:PrefsApply();
+        bgBase.gPrefsSlip := nil;
+        inherited:?viewQuitScript();
+    end,
+    stepChildren: [
+        {_proto: protoStaticText, text: "NewtonGammon preferences",
+         viewFont: ROM_fontSystem10Bold,
+         viewBounds: {left: 8, top: 6, right: 210, bottom: 20}},
+        {_proto: protoCheckBox, text: "Sound",
+         viewBounds: {left: 8, top: 26, right: 200, bottom: 42},
+         viewSetupFormScript: func()
+         begin
+             self.viewValue := not bgBase.gSoundOff;
+             inherited:?viewSetupFormScript();
+         end,
+         viewSetupDoneScript: func()
+         begin
+             inherited:?viewSetupDoneScript();
+             bgBase.gSoundBox := self;
+         end},
+        {_proto: protoTextButton, text: "Connection log",
+         viewBounds: {left: 8, top: 56, right: 100, bottom: 72},
+         buttonClickScript: func() bgBase:ShowNetLog()},
+        {_proto: protoTextButton, text: "OK",
+         viewBounds: {left: 150, top: 56, right: 190, bottom: 72},
+         buttonClickScript: func() if bgBase.gPrefsSlip then bgBase.gPrefsSlip:Close()}
+    ]
+});
+
+// One labelled line in a slip; its starting text comes from gFieldText
+DefConst('kBgField, {
+    _proto: protoLabelInputLine,
+    viewSetupDoneScript: func()
+    begin
+        inherited:?viewSetupDoneScript();
+        bgBase:InitField(self);
+    end
+});
+
+DefConst('kBgLoginSlip, {
+    _proto: protoFloatNGo,
+    viewJustify: vjParentCenterH + vjParentCenterV,
+    viewBounds: {left: 0, top: 0, right: 230, bottom: 150},
+    viewQuitScript: func()
+    begin
+        bgBase.gLoginSlip := nil;
+        inherited:?viewQuitScript();
+    end,
+    stepChildren: [
+        {_proto: protoStaticText, text: "Log in to FIBS",
+         viewFont: ROM_fontSystem10Bold,
+         viewBounds: {left: 8, top: 6, right: 210, bottom: 20}},
+        {_proto: kBgField, label: "Server", fieldKey: 'host,
+         viewBounds: {left: 8, top: 24, right: 222, bottom: 44}},
+        {_proto: kBgField, label: "Port", fieldKey: 'port,
+         viewBounds: {left: 8, top: 48, right: 222, bottom: 68}},
+        {_proto: kBgField, label: "Name", fieldKey: 'name,
+         viewBounds: {left: 8, top: 72, right: 222, bottom: 92}},
+        {_proto: kBgField, label: "Password", fieldKey: 'pass,
+         viewBounds: {left: 8, top: 96, right: 222, bottom: 116}},
+        {_proto: protoTextButton, text: "Connect",
+         viewBounds: {left: 8, top: 124, right: 70, bottom: 140},
+         buttonClickScript: func() bgBase:LoginConnect()}
+    ]
+});
+
+DefConst('kBgChatSlip, {
+    _proto: protoFloatNGo,
+    viewJustify: vjParentCenterH + vjParentCenterV,
+    viewBounds: {left: 0, top: 0, right: 270, bottom: 100},
+    viewQuitScript: func()
+    begin
+        bgBase.gChatSlip := nil;
+        inherited:?viewQuitScript();
+    end,
+    stepChildren: [
+        {_proto: protoStaticText, text: "Send a message",
+         viewFont: ROM_fontSystem10Bold,
+         viewBounds: {left: 8, top: 6, right: 250, bottom: 20}},
+        {_proto: kBgField, label: "To", fieldKey: 'chatTo,
+         viewBounds: {left: 8, top: 24, right: 262, bottom: 44}},
+        {_proto: kBgField, label: "Say", fieldKey: 'chatText,
+         viewBounds: {left: 8, top: 48, right: 262, bottom: 68}},
+        {_proto: protoTextButton, text: "Send",
+         viewBounds: {left: 8, top: 76, right: 58, bottom: 92},
+         buttonClickScript: func() bgBase:ChatSend()}
+    ]
+});
+
+DefConst('kBgInviteSlip, {
+    _proto: protoFloatNGo,
+    viewJustify: vjParentCenterH + vjParentCenterV,
+    viewBounds: {left: 0, top: 0, right: 230, bottom: 78},
+    viewQuitScript: func()
+    begin
+        bgBase.gInviteSlip := nil;
+        inherited:?viewQuitScript();
+    end,
+    stepChildren: [
+        {_proto: protoStaticText, text: "Invite a player by name",
+         viewFont: ROM_fontSystem10Bold,
+         viewBounds: {left: 8, top: 6, right: 210, bottom: 20}},
+        {_proto: kBgField, label: "Name", fieldKey: 'invName,
+         viewBounds: {left: 8, top: 24, right: 222, bottom: 44}},
+        {_proto: protoTextButton, text: "Match length",
+         viewBounds: {left: 8, top: 54, right: 90, bottom: 70},
+         buttonClickScript: func() bgBase:InviteByName(self)}
+    ]
+});
+
+// ---------------------------------------------------------------------
+//  Base (application) view: all game state and logic lives here.
+//  Children always call bgBase:Method() so that self is the base view.
+//
+//  The position is kept from this player's side, whichever way FIBS has
+//  them moving:  gMe[p] and gOpp[p] are checker counts on point p, where
+//  p runs 1..24 and we move from 24 down to 1.
+//     gMe[25]  = our checkers on the bar    gMe[0]   = borne off
+//     gOpp[0]  = their checkers on the bar  gOpp[25] = borne off
+//
+//  gMode:  'offline  'lobby  'play  'over (game finished)  'next (waiting
+//          for us to go on to the next game of the match)
+// ---------------------------------------------------------------------
+
+DefConst('kBgBase, {
+    viewClass: clView,
+    viewFlags: vApplication + vVisible + vClickable,
+    viewFormat: vfFillWhite + vfFrameBlack + vfPen(2),
+    viewJustify: 0,
+    viewBounds: {left: 0, top: 0, right: 240, bottom: 320},
+    ReorientToScreen: ROM_DefRotateFunc,
+
+    stepChildren: [kBgStatusTemplate, kBgTheirTemplate, kBgBoardTemplate,
+                   kBgMineTemplate, kBgLogTemplate,
+                   kBgAction0, kBgAction1, kBgAction2,
+                   kBgInfoButton, kBgPlayersButton, kBgReadyButton,
+                   kBgChatButton, kBgNetButton, kBgCloseBox],
+
+    // ---------------- view lifecycle ----------------
+
+    viewSetupFormScript: func()
+    begin
+        local b := GetAppParams();
+        self.bgBase := self;
+        self.actBtns := Array(3, nil);
+        self.viewBounds := RelBounds(b.appAreaLeft, b.appAreaTop,
+                                     b.appAreaWidth, b.appAreaHeight);
+        if not self.gMe then
+        begin
+            self.gMode := 'offline;
+            self.gLog := Array(0, nil);
+            :LoadPrefs();
+            :ResetBoard();
+        end;
+    end,
+
+    // Changing or hiding child views while the app is still opening makes the
+    // Newton skip its first full drawing, so that waits until just afterwards.
+    viewSetupDoneScript: func()
+    begin
+        AddDelayedSend(self, 'FirstPaint, [], 50);
+        nil;
+    end,
+
+    FirstPaint: func()
+    begin
+        if not self.statusView then return nil;      // closed again already
+        :UpdateUI();
+        :ShowLogLines();
+        :Dirty();                                    // the whole app
+    end,
+
+    // paint the background and frame ourselves, so nothing behind shows
+    viewDrawScript: func()
+    begin
+        local b := :LocalBox();
+        :DrawShape(MakeRect(b.left, b.top, b.right, b.bottom), kBgFrameStyle);
+    end,
+
+    viewQuitScript: func()
+    begin
+        if self.gNetState then :NetStop(nil);
+        if self.gLoginSlip then self.gLoginSlip:Close();
+        if self.gPrefsSlip then self.gPrefsSlip:Close();
+        if self.gChatSlip then self.gChatSlip:Close();
+        if self.gInviteSlip then self.gInviteSlip:Close();
+        :SavePrefs();
+        self.statusView := nil;
+        self.theirView := nil;
+        self.mineView := nil;
+        self.logView := nil;
+        self.boardView := nil;
+        self.actBtns := Array(3, nil);
+        self.playersBtn := nil;
+        self.readyBtn := nil;
+        self.chatBtn := nil;
+        self.netBtn := nil;
+    end,
+
+    // All positions, for either orientation.  The board is 14 cells wide
+    // (12 points, the bar, the tray) and 12 high.  Upright: everything is
+    // stacked.  Sideways: the board is on the left, text on the right.
+    Layout: func()
+    begin
+        local vb := self.viewBounds;
+        local w := vb.right - vb.left;
+        local h := vb.bottom - vb.top;
+        local btnTop := h - 24;
+        local cell, bw, bh, x, top, sw, aw;
+        if w > h then
+        begin
+            cell := Min((w - 140) div 14, (btnTop - 38) div 12);
+            bw := cell * 14 + 4;
+            bh := cell * 12 + 4;
+            x := bw + 12;
+            sw := w - x - 6;
+            aw := (sw - 8) div 3;
+            return {cell: cell, btnTop: btnTop,
+                    their: RelBounds(6, 4, bw, 13),
+                    board: RelBounds(6, 18, bw, bh),
+                    mine: RelBounds(6, 19 + bh, bw, 13),
+                    status: RelBounds(x, 6, sw, 44),
+                    acts: [RelBounds(x, 54, aw, 18), RelBounds(x + aw + 4, 54, aw, 18),
+                           RelBounds(x + 2 * aw + 8, 54, aw, 18)],
+                    logBox: RelBounds(x, 80, sw, btnTop - 86)};
+        end;
+        cell := Min((w - 12) div 14, (btnTop - 86) div 12);
+        bw := cell * 14 + 4;
+        bh := cell * 12 + 4;
+        x := (w - bw) div 2;
+        top := 38 + bh;
+        aw := 70;
+        return {cell: cell, btnTop: btnTop,
+                status: RelBounds(4, 5, w - 8, 15),
+                their: RelBounds(4, 22, w - 8, 13),
+                board: RelBounds(x, 36, bw, bh),
+                mine: RelBounds(4, top, w - 8, 13),
+                acts: [RelBounds(x, top + 17, aw, 18), RelBounds(x + aw + 8, top + 17, aw, 18),
+                       RelBounds(x + bw - aw, top + 17, aw, 18)],
+                logBox: RelBounds(8, top + 40, w - 16, Max(btnTop - top - 44, 0))};
+    end,
+
+    // ---------------- position ----------------
+
+    // the starting position, shown until a game begins
+    ResetBoard: func()
+    begin
+        self.gMe := Array(26, 0);
+        self.gOpp := Array(26, 0);
+        self.gMe[24] := 2;   self.gOpp[1] := 2;
+        self.gMe[13] := 5;   self.gOpp[12] := 5;
+        self.gMe[8] := 3;    self.gOpp[17] := 3;
+        self.gMe[6] := 5;    self.gOpp[19] := 5;
+        self.gTurn := 0;                 // 1 = us, 2 = them, 0 = no game
+        self.gMyDice := nil;             // [a, b] or nil
+        self.gOppDice := nil;
+        self.gLeft := Array(0, nil);     // our dice still to play
+        self.gNeed := 0;                 // checkers FIBS says we must move
+        self.gStaged := Array(0, nil);   // steps made but not yet sent
+        self.gMoveSent := nil;
+        self.gSel := nil;                // selected point, or nil
+        self.gTargets := Array(0, nil);
+        self.gMarks := Array(0, nil);    // points they just moved to
+        self.gCube := 1;
+        self.gMayDouble := nil;
+        self.gOppMayDouble := nil;
+        self.gMatchLen := nil;
+        self.gMyScore := 0;
+        self.gOppScore := 0;
+        self.gOffer := nil;              // question we must accept or reject
+        self.gWaiting := nil;            // question they must answer
+        self.gLastBoard := nil;
+    end,
+
+    // where a checker on point "from" lands with this die, or nil
+    StepTo: func(me, opp, from, die)
+    begin
+        local dest := from - die;
+        if me[from] = 0 then return nil;
+        if me[25] > 0 and from <> 25 then return nil;    // bar first
+        if dest > 0 then
+        begin
+            if opp[dest] >= 2 then return nil;
+            return dest;
+        end;
+        // bearing off: everything must be home, and a die that is too big
+        // may only be used from the highest occupied point
+        for p := 7 to 25 do if me[p] > 0 then return nil;
+        if dest < 0 then
+            for p := from + 1 to 6 do if me[p] > 0 then return nil;
+        return 0;
+    end,
+
+    // make one step on these arrays; true if it hits a blot
+    ApplyStep: func(me, opp, from, dest)
+    begin
+        me[from] := me[from] - 1;
+        me[dest] := me[dest] + 1;
+        if dest > 0 and opp[dest] = 1 then
+        begin
+            opp[dest] := 0;
+            opp[0] := opp[0] + 1;
+            return true;
+        end;
+        return nil;
+    end,
+
+    // every place one checker can go with the dice left, including moves
+    // that use several dice.  Adds {to, path} frames to out; path is a
+    // list of [from, to, die].  The shortest path to each place is kept.
+    FindTargets: func(me, opp, dice, from, path, maxSteps, out)
+    begin
+        local dest, me2, opp2, rest, p2, known;
+        local last := 0;
+        if maxSteps <= 0 or Length(dice) = 0 then return nil;
+        for i := 0 to Length(dice) - 1 do
+        begin
+            if dice[i] <> last then                // dice are sorted
+            begin
+                last := dice[i];
+                dest := :StepTo(me, opp, from, last);
+                if dest then
+                begin
+                    p2 := Clone(path);
+                    AddArraySlot(p2, [from, dest, last]);
+                    known := nil;
+                    foreach t in out do if t.dest = dest then known := t;
+                    if not known then AddArraySlot(out, {dest: dest, path: p2})
+                    else if Length(known.path) > Length(p2) then known.path := p2;
+                    if dest > 0 then
+                    begin
+                        me2 := Clone(me);
+                        opp2 := Clone(opp);
+                        :ApplyStep(me2, opp2, from, dest);
+                        rest := Clone(dice);
+                        ArrayRemoveCount(rest, i, 1);
+                        :FindTargets(me2, opp2, rest, dest, p2, maxSteps - 1, out);
+                    end;
+                end;
+            end;
+        end;
+    end,
+
+    CanMoveNow: func()
+        self.gMode = 'play and self.gTurn = 1 and self.gMyDice and not self.gMoveSent
+        and not self.gOffer and not self.gWaiting
+        and Length(self.gStaged) < self.gNeed,
+
+    Select: func(p)
+    begin
+        local out := Array(0, nil);
+        :FindTargets(self.gMe, self.gOpp, self.gLeft, p, Array(0, nil),
+                     self.gNeed - Length(self.gStaged), out);
+        if Length(out) = 0 then
+        begin
+            self.gSel := nil;
+            self.gTargets := out;
+            if self.gMe[25] > 0 and p <> 25 then
+                return :SetStatus("Enter from the bar first.");
+            return :SetStatus("That checker can't move.");
+        end;
+        self.gSel := p;
+        self.gTargets := out;
+        :UpdateUI();
+    end,
+
+    PlayPath: func(path)
+    begin
+        local hit;
+        foreach st in path do
+        begin
+            hit := :ApplyStep(self.gMe, self.gOpp, st[0], st[1]);
+            :RemoveDie(st[2]);
+            AddArraySlot(self.gStaged, [st[0], st[1], st[2], hit]);
+        end;
+        self.gSel := nil;
+        self.gTargets := Array(0, nil);
+        self.gMarks := Array(0, nil);
+        :PlayTick();
+        :UpdateUI();
+    end,
+
+    RemoveDie: func(d)
+    begin
+        for i := 0 to Length(self.gLeft) - 1 do
+            if self.gLeft[i] = d then
+            begin
+                ArrayRemoveCount(self.gLeft, i, 1);
+                return true;
+            end;
+        return nil;
+    end,
+
+    UndoStep: func()
+    begin
+        local n := Length(self.gStaged);
+        local st;
+        if n = 0 or self.gMoveSent then return nil;
+        st := self.gStaged[n - 1];
+        SetLength(self.gStaged, n - 1);
+        self.gMe[st[1]] := self.gMe[st[1]] - 1;
+        self.gMe[st[0]] := self.gMe[st[0]] + 1;
+        if st[3] then
+        begin
+            self.gOpp[st[1]] := 1;
+            self.gOpp[0] := self.gOpp[0] - 1;
+        end;
+        AddArraySlot(self.gLeft, st[2]);
+        Sort(self.gLeft, '|<|, nil);
+        self.gSel := nil;
+        self.gTargets := Array(0, nil);
+        :UpdateUI();
+    end,
+
+    // our point numbers to FIBS's (they run the other way for half of games)
+    ServerPoint: func(p)
+    begin
+        if p = 25 then return "bar";
+        if p = 0 then return "off";
+        if self.gDir > 0 then return "" & (25 - p);
+        return "" & p;
+    end,
+
+    SendMove: func()
+    begin
+        local cmd := "move";
+        if self.gMoveSent or Length(self.gStaged) = 0 then return nil;
+        foreach st in self.gStaged do
+            cmd := cmd && :ServerPoint(st[0]) & "-" & :ServerPoint(st[1]);
+        self.gMoveSent := true;
+        self.gSel := nil;
+        :NetSend(cmd);
+        :WantBoard(5000);
+        :UpdateUI();
+    end,
+
+    PipCount: func(mine)
+    begin
+        local n := 0;
+        for p := 0 to 25 do
+            if mine then n := n + p * self.gMe[p]
+            else n := n + (25 - p) * self.gOpp[p];
+        return n;
+    end,
+
+    // ---------------- taps on the board ----------------
+
+    // point -> column 0..13 (6 is the bar, 13 the tray)
+    PointColumn: func(p)
+    begin
+        if p >= 19 then return p - 12;
+        if p >= 13 then return p - 13;
+        if p >= 7 then return 12 - p;
+        return 13 - p;
+    end,
+
+    BoardTap: func(v, gx, gy)
+    begin
+        local box := v:GlobalBox();
+        local cell := :Layout().cell;
+        local col := (gx - box.left - 2) div cell;
+        local top := gy - box.top - 2 < 6 * cell;
+        local p, best;
+        if not :CanMoveNow() then return nil;
+        if col < 0 then col := 0;
+        if col >= 13 then p := 0
+        else if col = 6 then p := 25
+        else if top then
+        begin
+            if col < 6 then p := col + 13 else p := col + 12;
+        end
+        else
+        begin
+            if col < 6 then p := 12 - col else p := 13 - col;
+        end;
+
+        if self.gSel then
+        begin
+            // the same checker again: use the larger die
+            if p = self.gSel then
+            begin
+                best := nil;
+                foreach t in self.gTargets do
+                    if Length(t.path) = 1 and
+                       (not best or t.path[0][2] > best.path[0][2]) then best := t;
+                if best then return :PlayPath(best.path);
+            end;
+            foreach t in self.gTargets do
+                if t.dest = p then return :PlayPath(t.path);
+        end;
+        if p > 0 and self.gMe[p] > 0 then return :Select(p);
+        self.gSel := nil;
+        self.gTargets := Array(0, nil);
+        :UpdateUI();
+    end,
+
+    // ---------------- game buttons ----------------
+
+    // what the three buttons do now: up to three [symbol, text] pairs
+    Actions: func()
+    begin
+        local n;
+        if self.gNetState <> 'connected then return Array(0, nil);
+        if self.gMode = 'next then return [['next, "Next game"], ['leave, "Leave"]];
+        if self.gMode <> 'play or self.gWaiting or self.gMoveSent then
+            return Array(0, nil);
+        if self.gOffer then return [['accept, "Accept"], ['reject, "Reject"]];
+        if self.gTurn = 1 and not self.gMyDice then
+        begin
+            if self.gMayDouble then
+                return [['roll, "Roll"], ['double, "Double"], ['resign, "Resign"]];
+            return [['roll, "Roll"], nil, ['resign, "Resign"]];
+        end;
+        n := Length(self.gStaged);
+        if self.gTurn = 1 and n > 0 then
+        begin
+            if n >= self.gNeed then return [['send, "Send"], ['undo, "Undo"]];
+            return [nil, ['undo, "Undo"]];
+        end;
+        return [nil, nil, ['resign, "Resign"]];
+    end,
+
+    DoAction: func(index, btn)
+    begin
+        local acts := :Actions();
+        local gb, a;
+        if index >= Length(acts) or not acts[index] then return nil;
+        a := acts[index][0];
+        if a = 'send then return :SendMove();
+        if a = 'undo then return :UndoStep();
+        if a = 'resign then
+        begin
+            gb := btn:GlobalBox();
+            return :Popup('resign, kBgResignItems, gb);
+        end;
+        if a = 'roll then :NetSend("roll")
+        else if a = 'double then :NetSend("double")
+        else if a = 'accept or a = 'reject then
+        begin
+            self.gOffer := nil;
+            if a = 'accept then :NetSend("accept") else :NetSend("reject");
+            :WantBoard(4000);
+        end
+        else if a = 'next then
+        begin
+            self.gMode := 'over;
+            self.gResult := "Waiting for" && self.gOppName && "to join too...";
+            :NetSend("join");
+        end
+        else if a = 'leave then
+        begin
+            :NetSend("leave");
+            :EnterLobby();
+        end;
+        :UpdateUI();
+    end,
+
+    // open a menu just above the button it belongs to
+    Popup: func(kind, items, gb)
+    begin
+        self.gPopupKind := kind;
+        DoPopup(items, gb.left, Max(0, gb.top - 14 * Length(items)), self);
+    end,
+
+    pickActionScript: func(index)
+    begin
+        if self.gPopupKind = 'players then return :PickPlayer(index);
+        if self.gPopupKind = 'length then return :PickLength(index);
+        if self.gPopupKind = 'resign and kBgResignArgs[index] then
+            :NetSend("resign" && kBgResignArgs[index]);
+    end,
+
+    pickCanceledScript: func() nil,
+
+    // ---------------- players and invitations ----------------
+
+    DoPlayers: func()
+    begin
+        if self.gNetState <> 'connected or not self.gLoggedIn then
+            return :SetStatus("Tap Connect first.");
+        if self.gMode = 'play or self.gMode = 'next then
+            return :SetStatus("Finish this game first.");
+        self.gPage := 0;
+        self.gList := Array(0, nil);
+        foreach w in self.gWho do AddArraySlot(self.gList, w);
+        Sort(self.gList, '|>|, 'rating);
+        :ShowPlayers();
+    end,
+
+    // strongest first, a page at a time
+    ShowPlayers: func()
+    begin
+        local items := Array(0, nil);
+        local w;
+        local first := self.gPage * kBgPlayersPerPage;
+        local last := Min(first + kBgPlayersPerPage, Length(self.gList)) - 1;
+        if not self.playersBtn then return nil;
+        AddArraySlot(items, "By name...");
+        for i := first to last do
+        begin
+            w := self.gList[i];
+            AddArraySlot(items, w.name && w.rating && "(" & :ShortNumber(w.exp) & ")");
+        end;
+        self.gHasMore := last + 1 < Length(self.gList);
+        if self.gHasMore then AddArraySlot(items, "More...");
+        if Length(self.gList) = 0 then
+            :SetStatus("Nobody is ready to play right now.");
+        :Popup('players, items, self.playersBtn:GlobalBox());
+    end,
+
+    // "866916" -> "866K", "1406870" -> "1.4M", so that long names fit
+    ShortNumber: func(s)
+    begin
+        local n := :ToInt(s);
+        if not n or n < 10000 then return s;
+        if n < 1000000 then return n div 1000 & "K";
+        return n div 1000000 & "." & (n mod 1000000) div 100000 & "M";
+    end,
+
+    PickPlayer: func(index)
+    begin
+        if index = 0 then return :ShowInviteSlip();
+        if self.gHasMore and index = kBgPlayersPerPage + 1 then
+        begin
+            self.gPage := self.gPage + 1;
+            // let this menu close before opening the next one
+            AddDelayedSend(self, 'ShowPlayers, [], 100);
+            return nil;
+        end;
+        self.gInvName := self.gList[self.gPage * kBgPlayersPerPage + index - 1].name;
+        AddDelayedSend(self, 'AskLength, [], 100);
+    end,
+
+    AskLength: func()
+        if self.playersBtn then
+            :Popup('length, kBgLengthItems, self.playersBtn:GlobalBox()),
+
+    PickLength: func(index)
+    begin
+        local arg := kBgLengthArgs[index];
+        if self.gInviteSlip then self.gInviteSlip:Close();
+        if arg then :NetSend("invite" && self.gInvName && arg)
+        else :NetSend("invite" && self.gInvName);
+        :SetStatus("Invited" && self.gInvName & ". Waiting...");
+    end,
+
+    ShowInviteSlip: func()
+        if not self.gInviteSlip then
+            self.gInviteSlip := :OpenSlip(kBgInviteSlip, {invName: ""}),
+
+    InviteByName: func(btn)
+    begin
+        local t := :Split(:Trim(:FieldText('invName)), $ );
+        if StrLen(t[0]) = 0 then return nil;
+        self.gInvName := t[0];
+        self.gPopupKind := 'length;
+        local gb := btn:GlobalBox();
+        DoPopup(kBgLengthItems, gb.left, gb.bottom, self);
+    end,
+
+    DoReady: func()
+    begin
+        if self.gNetState <> 'connected or not self.gLoggedIn then
+            return :SetStatus("Tap Connect first.");
+        :NetSend("toggle ready");
+    end,
+
+    // an invitation has arrived; a warning line may follow, so the slip
+    // opens a moment later
+    NetInvite: func(s)
+    begin
+        local sp := StrPos(s, " ", 0);
+        if self.gMode = 'play or self.gMode = 'next then return nil;
+        self.gInvite := {name: SubStr(s, 0, sp), text: s, warn: nil};
+        AddDelayedSend(self, 'ShowInvitation, [], 1200);
+    end,
+
+    ShowInvitation: func()
+    begin
+        local base := self;
+        local inv := self.gInvite;
+        local txt;
+        self.gInvite := nil;
+        if not inv or self.gNetState <> 'connected then return nil;
+        txt := inv.text;
+        if inv.warn then txt := txt && "You have a saved match with this player; accepting will replace it.";
+        :PlayTick();
+        AsyncConfirm(txt,
+            [{value: 'accept, text: "Play"}, {value: 'decline, text: "Ignore"}],
+            func(v)
+            begin
+                if v = 'accept then base:NetSend("join" && inv.name);
+            end);
+    end,
+
+    // ---------------- slips ----------------
+
+    OpenSlip: func(template, texts)
+    begin
+        local slip := BuildContext(template);
+        if not self.gFields then self.gFields := Clone({});
+        self.gFieldText := texts;
+        slip.bgBase := self;
+        slip:Open();
+        return slip;
+    end,
+
+    InitField: func(f)
+    begin
+        local txt := self.gFieldText.(f.fieldKey);
+        if not txt then txt := "";
+        SetValue(f.entryLine, 'text, txt);
+        self.gFields.(f.fieldKey) := f;
+    end,
+
+    FieldText: func(key)
+    begin
+        local f;
+        if self.gFields then f := self.gFields.(key);
+        if f and f.entryLine and f.entryLine.text then return f.entryLine.text;
+        return "";
+    end,
+
+    ShowAbout: func()
+        GetRoot():Notify(kNotifyAlert, "NewtonGammon", kBgAboutText),
+
+    ShowHelp: func()
+        GetRoot():Notify(kNotifyAlert, "NewtonGammon", kBgHelpText),
+
+    ShowPrefs: func()
+        if not self.gPrefsSlip then
+            self.gPrefsSlip := :OpenSlip(kBgPrefsSlip, {}),
+
+    PrefsApply: func()
+    begin
+        if self.gSoundBox then
+            self.gSoundOff := not self.gSoundBox.viewValue;
+        self.gSoundBox := nil;
+        :SavePrefs();
+    end,
+
+    ShowChat: func()
+    begin
+        local dest := "";
+        if not self.gLoggedIn then return :SetStatus("Tap Connect first.");
+        if self.gChatSlip then return nil;
+        if (self.gMode = 'play or self.gMode = 'next) and self.gOppName then
+            dest := self.gOppName
+        else if self.gLastTell then dest := self.gLastTell;
+        self.gChatSlip := :OpenSlip(kBgChatSlip, {chatTo: dest, chatText: ""});
+    end,
+
+    ChatSend: func()
+    begin
+        local dest := :Trim(:FieldText('chatTo));
+        local txt := :CleanLine(:FieldText('chatText));
+        if StrLen(dest) = 0 or StrLen(txt) = 0 or StrPos(dest, " ", 0) then return nil;
+        :NetSend("tell" && dest && txt);
+        if self.gChatSlip then self.gChatSlip:Close();
+    end,
+
+    LoadPrefs: func()
+    begin
+        try
+            local prefs := GetAppPrefs(kAppSymbol, Clone({netPrefs: nil}));
+            if prefs.netPrefs then self.gNetPrefs := Clone(prefs.netPrefs);
+            self.gSoundOff := prefs.soundOff;
+        onexception |evt.ex| do nil;
+    end,
+
+    SavePrefs: func()
+    begin
+        try
+            local prefs := GetAppPrefs(kAppSymbol, Clone({netPrefs: nil}));
+            if self.gNetPrefs then prefs.netPrefs := self.gNetPrefs;
+            prefs.soundOff := self.gSoundOff;
+            EntryChangeXmit(prefs, kAppSymbol);
+        onexception |evt.ex| do nil;
+    end,
+
+    PlayTick: func()
+    begin
+        if self.gSoundOff then return nil;
+        try PlaySound(kBgTickSound); onexception |evt.ex| do nil;
+    end,
+
+    // ---------------- status, buttons, message list ----------------
+
+    // show a message until the next change
+    SetStatus: func(m)
+    begin
+        self.gMsg := m;
+        :UpdateUI();
+    end,
+
+    StatusText: func()
+    begin
+        local n, s;
+        if not self.gNetState then return "Tap Connect to play on FIBS";
+        if not self.gLoggedIn then return "Connecting...";
+        if self.gMode = 'lobby then
+        begin
+            if self.gReady then return "Online. Ready: others can invite you.";
+            return "Online as" && self.gNetName & ". Tap Players.";
+        end;
+        if self.gMode = 'over or self.gMode = 'next then return self.gResult;
+        if self.gOffer then return self.gOffer;
+        if self.gWaiting then return self.gWaiting;
+        if self.gMoveSent then return "Sending your move...";
+        if self.gTurn = 1 then
+        begin
+            if not self.gMyDice then
+            begin
+                if self.gMayDouble then return "Your turn: roll or double";
+                return "Your turn: roll";
+            end;
+            n := self.gNeed - Length(self.gStaged);
+            if self.gNeed = 0 then return "You can't move.";
+            if n = 0 then return "Tap Send to play this move";
+            s := "Move" && n && "checker";
+            if n > 1 then s := s & "s";
+            return s;
+        end;
+        return "Waiting for" && self.gOppName & "...";
+    end,
+
+    UpdateUI: func()
+    begin
+        local msg := self.gMsg;
+        self.gMsg := nil;
+        if not msg then msg := :StatusText();
+        if self.statusView then SetValue(self.statusView, 'text, msg);
+        :UpdateInfo();
+        :UpdateButtons();
+        if self.boardView then self.boardView:Dirty();
+    end,
+
+    UpdateInfo: func()
+    begin
+        local a := "";
+        local b := "";
+        if self.gMatchLen then
+        begin
+            a := self.gOppName && "(white)  score" && self.gOppScore
+                 & "  pips" && :PipCount(nil);
+            b := self.gNetName && "(black)  score" && self.gMyScore
+                 & "  pips" && :PipCount(true);
+            if self.gMatchLen >= 9999 then b := b & "  unlimited"
+            else b := b & "  match to" && self.gMatchLen;
+        end
+        else if self.gLoggedIn then
+            b := Length(self.gWho) && "players ready";
+        if self.theirView then SetValue(self.theirView, 'text, a);
+        if self.mineView then SetValue(self.mineView, 'text, b);
+    end,
+
+    UpdateButtons: func()
+    begin
+        local acts := :Actions();
+        local btn, a;
+        local readyT := "Get ready";
+        local netT := "Connect";
+        for i := 0 to 2 do
+        begin
+            btn := self.actBtns[i];
+            a := nil;
+            if i < Length(acts) then a := acts[i];
+            if btn then
+            begin
+                if a then
+                begin
+                    if not StrEqual(btn.text, a[1]) then SetValue(btn, 'text, a[1]);
+                    if not Visible(btn) then btn:Show();
+                end
+                else if Visible(btn) then btn:Hide();
+            end;
+        end;
+        if self.gReady then readyT := "Not ready";
+        if self.gNetState then netT := "Log off";
+        if self.readyBtn and not StrEqual(self.readyBtn.text, readyT) then
+            SetValue(self.readyBtn, 'text, readyT);
+        if self.netBtn and not StrEqual(self.netBtn.text, netT) then
+            SetValue(self.netBtn, 'text, netT);
+    end,
+
+    // add to the message list under the board, wrapping long lines
+    Say: func(s)
+    begin
+        local box := :Layout().logBox;
+        local wide := Max((box.right - box.left) div 6, 20);
+        local cut;
+        while StrLen(s) > wide do
+        begin
+            cut := wide;
+            while cut > 10 and s[cut] <> $  do cut := cut - 1;
+            if cut = 10 then cut := wide;
+            AddArraySlot(self.gLog, SubStr(s, 0, cut));
+            s := "  " & :Trim(SubStr(s, cut, StrLen(s) - cut));
+        end;
+        AddArraySlot(self.gLog, s);
+        if Length(self.gLog) > kBgMaxLog then
+            ArrayRemoveCount(self.gLog, 0, Length(self.gLog) - kBgMaxLog);
+        :ShowLogLines();
+    end,
+
+    ShowLogLines: func()
+    begin
+        local box := :Layout().logBox;
+        local rows := (box.bottom - box.top) div 13;
+        local txt := "";
+        if not self.logView then return nil;
+        for i := Max(0, Length(self.gLog) - rows) to Length(self.gLog) - 1 do
+            txt := txt & self.gLog[i] & "\n";
+        SetValue(self.logView, 'text, txt);
+    end,
+
+    // ---------------- drawing ----------------
+
+    // add the line segments of a small number, centred on x, y
+    AddNumber: func(out, n, x, y)
+    begin
+        local s := "" & n;
+        local len := StrLen(s);
+        local left := x - (len * 7 - 3) div 2;
+        local g;
+        for i := 0 to len - 1 do
+        begin
+            foreach k in kBgDigits[Ord(s[i]) - Ord($0)] do
+            begin
+                g := kBgSegs[k];
+                AddArraySlot(out, MakeLine(left + g[0], y - 4 + g[1],
+                                           left + g[2], y - 4 + g[3]));
+            end;
+            left := left + 7;
+        end;
+    end,
+
+    DrawDie: func(v, x, y, size, n, used)
+    begin
+        local dots := Array(0, nil);
+        local m := size div 2;
+        local step := size div 4;
+        local style := kBgWhiteStyle;
+        local cx, cy;
+        if used then style := kBgUsedStyle;
+        v:DrawShape(MakeRoundRect(x, y, x + size, y + size, 6), style);
+        foreach d in kBgPips[n] do
+        begin
+            cx := x + m + d[0] * step;
+            cy := y + m + d[1] * step;
+            AddArraySlot(dots, MakeOval(cx - 2, cy - 2, cx + 2, cy + 2));
+        end;
+        v:DrawShape(dots, kBgBlackStyle);
+    end,
+
+    // [a, b] as two dice, or four for doubles, centred on x
+    DrawDice: func(v, dice, x, y, size, left)
+    begin
+        local list := dice;
+        local remain := nil;
+        local used;
+        if dice[0] = dice[1] then list := [dice[0], dice[0], dice[0], dice[0]];
+        if left then remain := Clone(left);
+        x := x - (Length(list) * (size + 4) - 4) div 2;
+        foreach d in list do
+        begin
+            used := nil;
+            if remain then
+            begin
+                used := true;
+                for i := 0 to Length(remain) - 1 do
+                    if used and remain[i] = d then
+                    begin
+                        used := nil;
+                        remain[i] := 0;
+                    end;
+            end;
+            :DrawDie(v, x, y, size, d, used);
+            x := x + size + 4;
+        end;
+    end,
+
+    // one stack of checkers; more than five are shown as a number
+    AddStack: func(ovals, nums, count, x, y, dirY, cell)
+    begin
+        local shown := Min(count, 5);
+        for i := 0 to shown - 1 do
+            AddArraySlot(ovals, MakeOval(x + 1, y + i * cell * dirY + 1,
+                                         x + cell - 1, y + i * cell * dirY + cell - 1));
+        if count > 5 then
+            :AddNumber(nums, count, x + cell div 2, y + 4 * cell * dirY + cell div 2);
+    end,
+
+    DrawBoard: func(v)
+    begin
+        local box := v:LocalBox();
+        local x0 := box.left + 2;
+        local y0 := box.top + 2;
+        local cell := :Layout().cell;
+        local y1 := y0 + 12 * cell;
+        local dark := Array(0, nil);
+        local light := Array(0, nil);
+        local blacks := Array(0, nil);
+        local whites := Array(0, nil);
+        local onBlack := Array(0, nil);
+        local onWhite := Array(0, nil);
+        local x, y, dy, tri, slab, size, m;
+
+        v:DrawShape(MakeRect(box.left, box.top, box.right, box.bottom), kBgFrameStyle);
+        v:DrawShape([MakeRect(x0 + 6 * cell, y0, x0 + 7 * cell, y1),
+                     MakeRect(x0 + 13 * cell, y0, x0 + 14 * cell, y1)], kBgBarStyle);
+
+        // the 24 points and what stands on them
+        for p := 1 to 24 do
+        begin
+            x := x0 + :PointColumn(p) * cell;
+            if p <= 12 then
+            begin
+                y := y1 - cell;
+                dy := -1;
+                tri := MakePolygon([x, y1, x + cell div 2, y1 - 5 * cell, x + cell, y1, x, y1]);
+            end
+            else
+            begin
+                y := y0;
+                dy := 1;
+                tri := MakePolygon([x, y0, x + cell div 2, y0 + 5 * cell, x + cell, y0, x, y0]);
+            end;
+            if p mod 2 = 0 then AddArraySlot(dark, tri) else AddArraySlot(light, tri);
+            if self.gMe[p] > 0 then
+                :AddStack(blacks, onBlack, self.gMe[p], x, y, dy, cell);
+            if self.gOpp[p] > 0 then
+                :AddStack(whites, onWhite, self.gOpp[p], x, y, dy, cell);
+        end;
+
+        // the bar: ours in the lower half, theirs in the upper half
+        x := x0 + 6 * cell;
+        if self.gMe[25] > 0 then
+            :AddStack(blacks, onBlack, self.gMe[25], x, y1 - 5 * cell, 1, cell);
+        if self.gOpp[0] > 0 then
+            :AddStack(whites, onWhite, self.gOpp[0], x, y0 + 4 * cell, -1, cell);
+
+        // the tray: checkers borne off lie flat
+        x := x0 + 13 * cell;
+        slab := Max((5 * cell - 2) div 15, 3);
+        for i := 0 to self.gMe[0] - 1 do
+            AddArraySlot(blacks, MakeRect(x + 2, y1 - 1 - (i + 1) * slab, x + cell - 2, y1 - 2 - i * slab));
+        for i := 0 to self.gOpp[25] - 1 do
+            AddArraySlot(whites, MakeRect(x + 2, y0 + 1 + i * slab, x + cell - 2, y0 + (i + 1) * slab));
+
+        v:DrawShape(light, kBgLightPoint);
+        v:DrawShape(dark, kBgDarkPoint);
+        if Length(whites) > 0 then v:DrawShape(whites, kBgWhiteStyle);
+        if Length(blacks) > 0 then v:DrawShape(blacks, kBgBlackStyle);
+        if Length(onWhite) > 0 then v:DrawShape(onWhite, kBgLineStyle);
+        if Length(onBlack) > 0 then v:DrawShape(onBlack, kBgWhiteLine);
+
+        // a spot on the checkers they just moved
+        tri := Array(0, nil);
+        foreach p in self.gMarks do
+            if p >= 1 and p <= 24 and self.gOpp[p] > 0 and self.gOpp[p] <= 5 then
+            begin
+                x := x0 + :PointColumn(p) * cell + cell div 2;
+                y := (self.gOpp[p] - 1) * cell + cell div 2;
+                if p <= 12 then y := y1 - y else y := y0 + y;
+                AddArraySlot(tri, MakeOval(x - 2, y - 2, x + 3, y + 3));
+            end;
+        if Length(tri) > 0 then v:DrawShape(tri, kBgBlackStyle);
+
+        // the doubling cube, in the middle of the tray, nearer its owner
+        size := cell - 2;
+        x := x0 + 13 * cell + 1;
+        y := y0 + 6 * cell - size div 2;
+        if self.gCube > 1 and self.gMayDouble and not self.gOppMayDouble then
+            y := y + cell div 2;
+        if self.gCube > 1 and self.gOppMayDouble and not self.gMayDouble then
+            y := y - cell div 2;
+        v:DrawShape(MakeRect(x, y, x + size, y + size), kBgWhiteStyle);
+        m := self.gCube;
+        if m = 1 then m := 64;
+        onWhite := Array(0, nil);
+        if m < 100 then :AddNumber(onWhite, m, x + size div 2, y + size div 2)
+        else :AddNumber(onWhite, m div 64, x + size div 2, y + size div 2);
+        v:DrawShape(onWhite, kBgLineStyle);
+
+        // dice: ours on the right, theirs on the left
+        size := cell + 2;
+        y := y0 + 6 * cell - size div 2;
+        if self.gMyDice then
+            :DrawDice(v, self.gMyDice, x0 + 10 * cell, y, size, self.gLeft);
+        if self.gOppDice then
+            :DrawDice(v, self.gOppDice, x0 + 3 * cell, y, size, nil);
+
+        // the selected checker and the places it can go
+        if self.gSel then
+        begin
+            light := Array(0, nil);
+            AddArraySlot(light, :PointFrame(self.gSel, x0, y0, y1, cell, true));
+            foreach t in self.gTargets do
+                AddArraySlot(light, :PointFrame(t.dest, x0, y0, y1, cell, nil));
+            v:DrawShape(light, kBgSelStyle);
+        end;
+    end,
+
+    // selected: a box round the whole stack.  Target: a box where the
+    // checker would land.
+    PointFrame: func(p, x0, y0, y1, cell, whole)
+    begin
+        local x, n;
+        if p = 25 then
+        begin
+            x := x0 + 6 * cell;
+            return MakeRect(x, y1 - 5 * cell, x + cell, y1 - 5 * cell + Min(self.gMe[25], 5) * cell);
+        end;
+        if p = 0 then
+        begin
+            x := x0 + 13 * cell;
+            return MakeRect(x, y1 - 5 * cell, x + cell, y1);
+        end;
+        x := x0 + :PointColumn(p) * cell;
+        n := Min(self.gMe[p], 5);
+        if whole then
+        begin
+            if p <= 12 then return MakeRect(x, y1 - n * cell, x + cell, y1);
+            return MakeRect(x, y0, x + cell, y0 + n * cell);
+        end;
+        n := Min(n, 4);
+        if p <= 12 then return MakeRect(x + 1, y1 - (n + 1) * cell + 1, x + cell - 1, y1 - n * cell - 1);
+        return MakeRect(x + 1, y0 + n * cell + 1, x + cell - 1, y0 + (n + 1) * cell - 1);
+    end,
+
+    // =================================================================
+    //  FIBS
+    //
+    //  Logging in with "login client version name password" puts FIBS in
+    //  CLIP mode: lines about players and chat start with a number, the
+    //  rest are plain English, and positions come as "board:" lines.
+    //     1 welcome   2 our settings   3..4 message of the day
+    //     5 a player's details   7 login   8 logout   9 stored message
+    //     12 tell   14 whisper   15 kibitz   16 echo of our own tell
+    //  FIBS has the final say: whatever we show, the next board line
+    //  replaces it.
+    // =================================================================
+
+    DoOnline: func()
+    begin
+        local base := self;
+        if not self.gNetState then return :ShowLogin();
+        if self.gMode <> 'play and self.gMode <> 'next then return :NetLogoff();
+        AsyncConfirm("Log off now? FIBS will save this match so you can resume it later.",
+            [{value: 'quit, text: "Log off"}, {value: 'stay, text: "Keep playing"}],
+            func(v) if v = 'quit then base:NetLogoff());
+    end,
+
+    ShowLogin: func()
+    begin
+        if self.gLoginSlip then return nil;
+        if not GlobalFnExists('InetGrabLink) and not GlobalFnExists('InetGrabLinkVerbose) then
+            return GetRoot():Notify(kNotifyAlert, "NewtonGammon",
+                "This needs Newton Internet Enabler. Install NIE and set up an Internet connection first.");
+        if not self.gNetPrefs then
+            self.gNetPrefs := {host: "fibs.com", port: "4321", name: ""};
+        self.gLoginSlip := :OpenSlip(kBgLoginSlip, self.gNetPrefs);
+    end,
+
+    LoginConnect: func()
+    begin
+        local host := :Trim(:FieldText('host));
+        local port := :ToInt(:FieldText('port));
+        local name := :Trim(:FieldText('name));
+        local pass := :Trim(:FieldText('pass));
+        if StrLen(host) = 0 or StrLen(name) = 0 or StrLen(pass) = 0 then
+            return GetRoot():Notify(kNotifyAlert, "NewtonGammon",
+                "Please fill in the server, your FIBS name and your password.");
+        if StrPos(name, " ", 0) or StrPos(pass, " ", 0) then
+            return GetRoot():Notify(kNotifyAlert, "NewtonGammon",
+                "FIBS names and passwords can't contain spaces.");
+        if not port then port := 4321;
+        self.gNetPrefs := {host: host, port: "" & port, name: name};
+        if self.gLoginSlip then self.gLoginSlip:Close();
+        self.gLoginSlip := nil;
+        self.gFields := nil;             // don't keep the password around
+        :SavePrefs();
+        :NetStart(host, port, name, pass);
+    end,
+
+    // ---------------- connection ----------------
+
+    NetStart: func(host, port, name, pass)
+    begin
+        self.gNetHost := host;
+        self.gNetPort := port;
+        self.gNetName := name;
+        self.gNetPass := pass;
+        self.gOppName := "";
+        self.gNetLink := nil;
+        self.gNetLinkUp := nil;
+        self.gNetEp := nil;
+        self.gNetClosing := nil;
+        self.gNetQueue := Array(0, nil);
+        self.gNetBusy := nil;
+        self.gLoggedIn := nil;
+        self.gLoginSent := nil;
+        self.gLineCount := 0;
+        self.gBoardCount := 0;
+        self.gMotd := nil;
+        self.gReady := nil;
+        self.gQuiet := true;
+        self.gWho := Array(0, nil);
+        self.gLastTell := nil;
+        self.gInvite := nil;
+        self.gNetSession := Clone({});          // a new frame for each connection
+        self.gNetState := 'linking;
+        :SetStatus("Connecting to the Internet...");
+        try
+        begin
+            // NIE 2.0 shows its own progress with the Verbose calls
+            if GlobalFnExists('InetGrabLinkVerbose) then
+                InetGrabLinkVerbose(nil, self, 'NetGrabCB)
+            else
+                InetGrabLink(nil, self, 'NetGrabCB);
+        end
+        onexception |evt.ex| do
+            :NetFailLater("Couldn't start the Internet connection.");
+    end,
+
+    NetGrabCB: func(linkID, stat, err)
+    begin
+        if self.gNetState <> 'linking then return nil;
+        if linkID then self.gNetLink := linkID;
+        if err then return :NetFailLater("Couldn't connect to the Internet.");
+        if stat and stat.linkStatus = 'connected then
+        begin
+            self.gNetLinkUp := true;
+            :NetResolve();
+        end;
+    end,
+
+    NetResolve: func()
+    begin
+        self.gNetState := 'dns;
+        :SetStatus("Looking up" && self.gNetHost & "...");
+        if :IsDottedIP(self.gNetHost) then
+            return :NetOpen(:DottedToAddr(self.gNetHost));
+        try
+            DNSGetAddressFromName(self.gNetHost, self, 'NetDNSCB);
+        onexception |evt.ex| do
+            :NetDNSCB(nil, -1);
+    end,
+
+    NetDNSCB: func(results, err)
+    begin
+        if self.gNetState <> 'dns then return nil;
+        if not err and results and Length(results) > 0 then
+            return :NetOpen(results[0].resultIPAddress);
+        :NetFailLater("Couldn't find the server" && self.gNetHost & ".");
+    end,
+
+    NetOpen: func(addr)
+    begin
+        local base := self;
+        local ep;
+        self.gNetState := 'connecting;
+        :SetStatus("Connecting to" && self.gNetHost & "...");
+        try
+        begin
+            ep := {_proto: protoBasicEndpoint, _parent: self,
+                   ExceptionHandler: func(exp)
+                   begin
+                       base:NetFailLater("The connection was lost.");
+                       true;
+                   end,
+                   EventHandler: func(event)
+                   begin
+                       if event.eventCode = kBgEventDisconnect
+                          or event.eventCode = kBgEventRelease then
+                           base:NetFailLater("The server closed the connection.");
+                   end};
+            ep:Instantiate(ep, :NetInstantiateOptions(self.gNetLink));
+            self.gNetEp := ep;
+            ep:Bind(:NetBindOptions(), nil);
+            ep:Connect(:NetConnectOptions(addr, self.gNetPort), nil);
+        end
+        onexception |evt.ex| do
+        begin
+            :NetFailLater("Couldn't open a connection to" && self.gNetHost & ".");
+            return nil;
+        end;
+        :NetConnected();
+    end,
+
+    // NIE endpoint options, as in MailV's protoMailer
+    NetInstantiateOptions: func(linkID)
+        DeepClone(
+        [{label: "inet", type: 'service, opCode: opSetRequired, result: nil},
+         {label: "ilid", type: 'option, opCode: opSetRequired, result: nil,
+          form: 'template,
+          data: {arglist: [linkID], typelist: ['struct, 'ulong]}},
+         {label: "itsv", type: 'option, opCode: opSetRequired, result: nil,
+          form: 'template,
+          data: {arglist: [kBgTCP], typelist: ['struct, 'ulong]}}]),
+
+    NetBindOptions: func()
+        DeepClone(
+        [{label: "ilpt", type: 'option, opCode: opSetRequired, result: nil,
+          form: 'template,                       // local port 0, use default
+          data: {arglist: [0, true], typelist: ['struct, 'short, 'boolean]}}]),
+
+    NetConnectOptions: func(addr, port)
+        DeepClone(
+        [{label: "itrs", type: 'option, opCode: opSetRequired, result: nil,
+          form: 'template,                       // remote IP, remote port
+          data: {arglist: [addr, port],
+                 typelist: ['struct, ['array, 'byte, 4], 'short]}}]),
+
+    DottedToAddr: func(s)
+    begin
+        local out := Array(0, nil);
+        foreach part in :Split(s, $.) do AddArraySlot(out, :ToInt(part));
+        return out;
+    end,
+
+    NetConnected: func()
+    begin
+        local base := self;
+        if self.gNetState <> 'connecting then return nil;
+        self.gNetState := 'connected;
+        try
+            self.gNetEp:SetInputSpec({
+                form: 'string,
+                termination: {endSequence: unicodeLF},
+                discardAfter: 1024,
+                filter: {byteProxy: [{byte: unicodeCR, proxy: nil}]},
+                inputScript: func(e, data, term, opt) base:NetLine(data),
+                completionScript: func(e, opt, r) base:NetInputDone(r)});
+        onexception |evt.ex| do
+            return :NetFailLater("Couldn't read from the server.");
+        self.gMode := 'lobby;
+        :ResetBoard();
+        :SetStatus("Logging in...");
+        // FIBS prints a banner, then "login: " with no line end, which
+        // never reaches NetLine.  So we log in once the banner has
+        // stopped for 1.5 seconds, or after 5 seconds of silence.
+        AddDelayedSend(self, 'NetSendLogin, [self.gNetSession, 0], 5000);
+    end,
+
+    NetSendLogin: func(session, lines)
+    begin
+        if session <> self.gNetSession or self.gNetState <> 'connected
+           or self.gLoginSent or lines <> self.gLineCount then return nil;
+        self.gLoginSent := true;
+        :NetSend("login" && kBgClientName && kBgClipVersion
+                 && self.gNetName && self.gNetPass);
+        self.gNetPass := nil;
+        AddDelayedSend(self, 'NetLoginTimeout, [session], 25000);
+    end,
+
+    NetLoginTimeout: func(session)
+        if session = self.gNetSession and self.gNetState = 'connected
+           and not self.gLoggedIn then :NetLoginFailed(),
+
+    NetLoginFailed: func()
+        :NetFailLater("FIBS didn't log you in. Check your name and password."),
+
+    NetInputDone: func(r)
+        if self.gNetState = 'connected and not self.gNetClosing then
+            :NetFailLater("The server closed the connection."),
+
+    // failures can arrive inside endpoint callbacks; tear down later
+    NetFailLater: func(msg)
+    begin
+        if self.gNetClosing then return nil;
+        self.gNetClosing := true;
+        AddDelayedSend(self, 'NetStopSession, [self.gNetSession, msg], 50);
+    end,
+
+    NetLogoff: func()
+    begin
+        if self.gNetClosing then return nil;
+        if self.gNetState <> 'connected then return :NetStop(nil);
+        :NetSend("bye");
+        self.gNetClosing := true;
+        AddDelayedSend(self, 'NetStopSession, [self.gNetSession, nil], 1500);
+    end,
+
+    NetStopSession: func(session, msg)
+        if session = self.gNetSession and self.gNetState then :NetStop(msg),
+
+    NetStop: func(msg)
+    begin
+        local ep := self.gNetEp;
+        self.gNetClosing := true;
+        // same teardown order as MailV; each step may fail harmlessly
+        if ep then
+        begin
+            try ep:Cancel(nil); onexception |evt.ex| do nil;
+            try ep:Disconnect(true, nil); onexception |evt.ex| do nil;
+            try ep:UnBind(nil); onexception |evt.ex| do nil;
+            try ep:Dispose(); onexception |evt.ex| do nil;
+        end;
+        self.gNetEp := nil;
+        if self.gNetLink and self.gNetLinkUp then
+            try
+            begin
+                if GlobalFnExists('InetReleaseLinkVerbose) then
+                    InetReleaseLinkVerbose(self.gNetLink, self, 'NetReleaseCB)
+                else
+                    InetReleaseLink(self.gNetLink, self, 'NetReleaseCB);
+            end
+            onexception |evt.ex| do nil;
+        self.gNetLink := nil;
+        self.gNetLinkUp := nil;
+        self.gNetState := nil;
+        self.gNetSession := nil;
+        self.gNetQueue := nil;
+        self.gNetBusy := nil;
+        self.gNetPass := nil;
+        self.gLoggedIn := nil;
+        self.gReady := nil;
+        self.gWho := nil;
+        self.gMode := 'offline;
+        :ResetBoard();
+        if msg then GetRoot():Notify(kNotifyAlert, "NewtonGammon", msg);
+        :UpdateUI();
+    end,
+
+    NetReleaseCB: func(linkID, stat, err) nil,
+
+    // queue lines so only one Output is in flight at a time
+    NetSend: func(str)
+    begin
+        if not self.gNetQueue or self.gNetClosing then return nil;
+        AddArraySlot(self.gNetQueue, str & kBgCRLF);
+        :NetPump();
+    end,
+
+    NetPump: func()
+    begin
+        local base := self;
+        local s;
+        if self.gNetBusy or not self.gNetEp or not self.gNetQueue
+           or Length(self.gNetQueue) = 0 then return nil;
+        s := self.gNetQueue[0];
+        ArrayRemoveCount(self.gNetQueue, 0, 1);
+        self.gNetBusy := true;
+        try
+            self.gNetEp:Output(s, nil,
+                {_parent: self, async: true, form: 'string,
+                 completionScript: func(e, opt, err)
+                 begin
+                     base.gNetBusy := nil;
+                     if err then base:NetFailLater("Couldn't send to the server.")
+                     else base:NetPump();
+                 end});
+        onexception |evt.ex| do
+        begin
+            self.gNetBusy := nil;
+            :NetFailLater("Couldn't send to the server.");
+        end;
+    end,
+
+    // ask for the position if FIBS hasn't sent one within this time
+    WantBoard: func(ms)
+        AddDelayedSend(self, 'NetCheckBoard, [self.gNetSession, self.gBoardCount], ms),
+
+    NetCheckBoard: func(session, count)
+        if session = self.gNetSession and self.gMode = 'play
+           and count = self.gBoardCount then :NetSend("board"),
+
+    // ---------------- incoming lines ----------------
+
+    NetLine: func(raw)
+    begin
+        local s, sp;
+        if self.gNetState <> 'connected or self.gNetClosing then return nil;
+        self.gLineCount := self.gLineCount + 1;
+        :NetLog(raw);
+        if not self.gLoginSent then
+        begin
+            AddDelayedSend(self, 'NetSendLogin, [self.gNetSession, self.gLineCount], 1500);
+            return nil;
+        end;
+        try
+        begin
+            s := :CleanLine(raw);
+            // the login prompt has no line end, so it sticks to the front
+            // of whatever comes next
+            if BeginsWith(s, "login:") then s := :Trim(SubStr(s, 6, StrLen(s) - 6));
+            if BeginsWith(s, ">") then
+            begin
+                // FIBS sends "> 5 ..." lines after a refused login
+                s := :Trim(SubStr(s, 1, StrLen(s) - 1));
+                if not self.gLoggedIn and StrLen(s) > 0 then return :NetLoginFailed();
+            end;
+            if StrLen(s) > 0 then
+            begin
+                sp := StrPos(s, " ", 0);
+                if not sp then sp := StrLen(s);
+                if sp <= 2 and :IsDigits(SubStr(s, 0, sp)) then
+                    :NetClip(:ToInt(s), s)
+                else if not self.gMotd and self.gLoggedIn then
+                begin
+                    if BeginsWith(s, "board:") then :NetBoard(s)
+                    else :NetText(s);
+                end;
+            end;
+        end
+        onexception |evt.ex| do
+            :NetLogError();
+    end,
+
+    // keep the last few raw lines and errors, shown from the i menu
+    NetLog: func(s)
+    begin
+        if not self.gNetLog then self.gNetLog := Array(0, nil);
+        AddArraySlot(self.gNetLog, SubStr(s, 0, Min(StrLen(s), 60)));
+        if Length(self.gNetLog) > 10 then ArrayRemoveCount(self.gNetLog, 0, 1);
+    end,
+
+    NetLogError: func()
+    begin
+        local msg := "ERROR";
+        local e;
+        try
+        begin
+            e := CurrentException();
+            if e and e.name then msg := msg && e.name;
+            if e and IsFrame(e.data) and e.data.errorCode then
+                msg := msg && e.data.errorCode;
+        end
+        onexception |evt.ex| do nil;
+        :NetLog(msg);
+    end,
+
+    ShowNetLog: func()
+    begin
+        local txt := "";
+        if not self.gNetLog then
+            return GetRoot():Notify(kNotifyAlert, "NewtonGammon", "No connection log yet.");
+        // newest first, so the latest replies are visible at the top
+        for i := Length(self.gNetLog) - 1 to 0 by -1 do
+            txt := txt & self.gNetLog[i] & "\n";
+        GetRoot():Notify(kNotifyAlert, "FIBS log (newest first)", txt);
+    end,
+
+    // the numbered lines
+    NetClip: func(code, s)
+    begin
+        local t, msg;
+        if self.gMotd then
+        begin
+            if StrEqual(s, "4") then self.gMotd := nil;
+            return nil;
+        end;
+        if code = 3 then
+        begin
+            self.gMotd := true;
+            return nil;
+        end;
+        if code = 5 then return :NetWho(:Split(s, $ ));
+        if code = 1 then
+        begin
+            t := :Split(s, $ );
+            self.gNetName := t[1];
+            self.gLoggedIn := true;
+            :NetSend("set boardstyle 3");
+            // don't show the replies to our own settings
+            AddDelayedSend(self, 'NetSettled, [self.gNetSession], 8000);
+            :Say("Logged in to FIBS as" && t[1] & ".");
+            return :UpdateUI();
+        end;
+        if code = 2 then return :NetSettings(:Split(s, $ ));
+        if code = 8 then
+        begin
+            t := :Split(s, $ );
+            if :RemoveWho(t[1]) and self.gMode = 'lobby then :UpdateInfo();
+            return nil;
+        end;
+        if code = 9 or code = 12 or code = 14 or code = 15 or code = 16 then
+        begin
+            t := :Split(s, $ );
+            if Length(t) < 3 then return nil;
+            msg := StrPos(s, t[1], 0) + StrLen(t[1]) + 1;
+            if code = 9 then msg := msg + StrLen(t[2]) + 1;
+            msg := SubStr(s, msg, StrLen(s) - msg);
+            if code = 16 then return :Say("To" && t[1] & ":" && msg);
+            if code = 12 then self.gLastTell := t[1];
+            :Say(t[1] & ":" && msg);
+        end;
+    end,
+
+    NetSettled: func(session)
+        if session = self.gNetSession then self.gQuiet := nil,
+
+    // line 2: our own settings; switch the ones we rely on
+    NetSettings: func(t)
+    begin
+        if Length(t) < 20 then return nil;
+        foreach g in kBgToggles do
+            if not StrEqual(t[g[0]], g[1]) then :NetSend("toggle" && g[2]);
+        if StrEqual(t[6], "1") then :NetSend("back");        // we were away
+        self.gReady := StrEqual(t[17], "1");
+        :UpdateUI();
+    end,
+
+    // 5 name opponent watching ready away rating experience idle login ...
+    // gWho holds only the players we could invite
+    NetWho: func(t)
+    begin
+        if Length(t) < 8 then return nil;
+        if StrEqual(t[1], self.gNetName) then
+        begin
+            self.gReady := StrEqual(t[4], "1");
+            if self.gMode = 'lobby then :UpdateUI();
+            return nil;
+        end;
+        :RemoveWho(t[1]);
+        if StrEqual(t[2], "-") and StrEqual(t[4], "1") and StrEqual(t[5], "0") then
+            AddArraySlot(self.gWho, {name: t[1], rating: :ToInt(t[6]), exp: t[7]});
+        if self.gMode = 'lobby then :UpdateInfo();
+    end,
+
+    RemoveWho: func(name)
+    begin
+        for i := 0 to Length(self.gWho) - 1 do
+            if StrEqual(self.gWho[i].name, name) then
+            begin
+                ArrayRemoveCount(self.gWho, i, 1);
+                return true;
+            end;
+        return nil;
+    end,
+
+    // board:You:them:length:my score:their score:26 points:turn:
+    //   my dice (2):their dice (2):cube:I may double:they may double:
+    //   was doubled:colour:direction:home:bar:my off:their off:
+    //   my bar:their bar:can move:...
+    NetBoard: func(s)
+    begin
+        local a, v, p, colour, turn;
+        local wasTurn := self.gTurn;
+        self.gBoardCount := self.gBoardCount + 1;
+        if self.gMode = 'over or self.gMode = 'next then return nil;
+        if self.gLastBoard and StrEqual(s, self.gLastBoard) then
+        begin
+            // nothing new: keep any steps the player has already made
+            self.gMoveSent := nil;
+            return :UpdateUI();
+        end;
+        a := :Split(s, $:);
+        if Length(a) < 50 or not StrEqual(a[1], "You") then return nil;
+        turn := :ToSInt(a[32]);
+        if turn = 0 then return nil;                 // game is over
+        colour := :ToSInt(a[41]);
+
+        self.gMode := 'play;
+        self.gLastBoard := s;
+        self.gOppName := a[2];
+        self.gMatchLen := :ToInt(a[3]);
+        self.gMyScore := :ToInt(a[4]);
+        self.gOppScore := :ToInt(a[5]);
+        self.gDir := :ToSInt(a[42]);
+        self.gMe := Array(26, 0);
+        self.gOpp := Array(26, 0);
+        for i := 1 to 24 do
+        begin
+            v := :ToSInt(a[6 + i]) * colour;
+            p := i;
+            if self.gDir > 0 then p := 25 - i;
+            if v > 0 then self.gMe[p] := v;
+            if v < 0 then self.gOpp[p] := -v;
+        end;
+        self.gMe[0] := :ToInt(a[45]);
+        self.gOpp[25] := :ToInt(a[46]);
+        self.gMe[25] := :ToInt(a[47]);
+        self.gOpp[0] := :ToInt(a[48]);
+
+        self.gTurn := 2;
+        if turn = colour then self.gTurn := 1;
+        self.gMyDice := nil;
+        self.gOppDice := nil;
+        if self.gTurn = 1 and :ToInt(a[33]) > 0 then
+            self.gMyDice := [:ToInt(a[33]), :ToInt(a[34])];
+        if self.gTurn = 2 and :ToInt(a[35]) > 0 then
+            self.gOppDice := [:ToInt(a[35]), :ToInt(a[36])];
+        self.gCube := :ToInt(a[37]);
+        self.gMayDouble := StrEqual(a[38], "1");
+        self.gOppMayDouble := StrEqual(a[39], "1");
+
+        self.gNeed := 0;
+        self.gLeft := Array(0, nil);
+        if self.gMyDice then
+        begin
+            self.gNeed := :ToInt(a[49]);
+            v := Min(self.gMyDice[0], self.gMyDice[1]);
+            p := Max(self.gMyDice[0], self.gMyDice[1]);
+            AddArraySlot(self.gLeft, v);
+            if v = p then
+            begin
+                AddArraySlot(self.gLeft, v);
+                AddArraySlot(self.gLeft, v);
+            end;
+            AddArraySlot(self.gLeft, p);             // kept in rising order
+        end;
+        self.gStaged := Array(0, nil);
+        self.gMoveSent := nil;
+        self.gSel := nil;
+        self.gTargets := Array(0, nil);
+        if self.gTurn = 1 and wasTurn <> 1 then :PlayTick();
+        :UpdateUI();
+    end,
+
+    // everything else FIBS says, in plain English
+    NetText: func(s)
+    begin
+        local t, stars;
+        if BeginsWith(s, "**") then
+        begin
+            stars := true;
+            s := :Trim(SubStr(s, 2, StrLen(s) - 2));
+        end;
+
+        // invitations
+        if StrPos(s, "wants to", 0) and StrPos(s, "with you", 0) then
+            return :NetInvite(s);
+        if BeginsWith(s, "WARNING: Don't accept") then
+        begin
+            if self.gInvite then self.gInvite.warn := true;
+            return nil;
+        end;
+
+        // a game begins or resumes
+        if BeginsWith(s, "Starting a new game with")
+           or BeginsWith(s, "You are now playing")
+           or StrPos(s, "has joined you", 0) then return :NetStartGame(s);
+
+        if StrPos(s, "now ready to invite", 0) or StrPos(s, "now refusing to play", 0) then
+        begin
+            self.gReady := StrPos(s, "now ready", 0) <> nil;
+            return :UpdateUI();
+        end;
+
+        if self.gMode = 'play or self.gMode = 'over or self.gMode = 'next then
+            if :NetGameText(s) then return nil;
+
+        // errors and notices; a refused move goes back to being editable
+        if stars then
+        begin
+            if self.gMoveSent then self.gMoveSent := nil;
+            if self.gQuiet then return nil;
+            if StrPos(s, "heard you", 0) or BeginsWith(s, "You tell") then return nil;
+            :Say(s);
+            :SetStatus(s);
+        end;
+    end,
+
+    NetStartGame: func(s)
+    begin
+        if self.gMode <> 'play then
+        begin
+            :ResetBoard();
+            self.gMode := 'play;
+        end;
+        // "Starting a new game with bob." is the only one with a sure name
+        if BeginsWith(s, "Starting a new game with") then
+        begin
+            self.gOppName := :NameIn(s, 5);
+            self.gLastBoard := nil;
+        end
+        else if StrPos(s, "has joined you", 0) then
+        begin
+            if BeginsWith(s, "Player ") then self.gOppName := :NameIn(s, 1)
+            else self.gOppName := :NameIn(s, 0);
+        end;
+        :Say(s);
+        :WantBoard(4000);
+        :UpdateUI();
+    end,
+
+    // the nth word, without a full stop at the end
+    NameIn: func(s, n)
+    begin
+        local w := :Split(s, $ )[n];
+        local len := StrLen(w);
+        if len > 1 and w[len - 1] = $. then return SubStr(w, 0, len - 1);
+        return w;
+    end,
+
+    // lines about the game in progress; true if this was one
+    NetGameText: func(s)
+    begin
+        local t, d;
+        if BeginsWith(s, "Type 'join' if") then
+        begin
+            self.gMode := 'next;
+            :UpdateUI();
+            return true;
+        end;
+
+        // a question for us
+        if StrPos(s, "'accept'", 0) and StrPos(s, "'reject'", 0) then
+        begin
+            t := StrPos(s, "Type '", 0);
+            if t then self.gOffer := :Trim(SubStr(s, 0, t)) else self.gOffer := s;
+            :Say(self.gOffer);
+            :PlayTick();
+            :UpdateUI();
+            return true;
+        end;
+        if BeginsWith(s, "You double.") or BeginsWith(s, "You want to resign") then
+        begin
+            self.gWaiting := "Waiting for" && self.gOppName && "to accept or reject...";
+            :Say(s);
+            :UpdateUI();
+            return true;
+        end;
+        if StrPos(s, "the double. The cube", 0) or StrPos(s, "The game continues", 0) then
+        begin
+            self.gOffer := nil;
+            self.gWaiting := nil;
+            :Say(s);
+            :WantBoard(3000);
+            :UpdateUI();
+            return true;
+        end;
+
+        // the end of a match, a game, or the connection to the opponent
+        if BeginsWith(s, "You win the") or StrPos(s, " wins the ", 0)
+           or StrPos(s, "gives up.", 0) or BeginsWith(s, "You give up")
+           or BeginsWith(s, "You accept and win") or StrPos(s, "accepts and wins", 0) then
+        begin
+            self.gOffer := nil;
+            self.gWaiting := nil;
+            :Say(s);
+            self.gResult := s;
+            if StrPos(s, " point match", 0) then :MatchOver(s)
+            else if self.gMode = 'play then self.gMode := 'over;
+            :UpdateUI();
+            return true;
+        end;
+        if StrPos(s, "game was saved", 0) or BeginsWith(s, "You terminated the game") then
+        begin
+            :Say(s);
+            :EnterLobby();
+            :SetStatus(s);
+            return true;
+        end;
+
+        if self.gMode <> 'play then return nil;
+
+        if BeginsWith(s, "You roll ") then
+        begin
+            :WantBoard(2500);
+            return true;
+        end;
+        if BeginsWith(s, self.gOppName && "rolls") then
+        begin
+            self.gMarks := Array(0, nil);
+            t := :Split(s, $ );
+            if Length(t) >= 5 then :Say(self.gOppName && "rolls" && t[2] & "-" & :ToInt(t[4]));
+            :WantBoard(8000);
+            return true;
+        end;
+        if StrPos(s, "rolled", 0) or StrPos(s, "can't move", 0)
+           or StrPos(s, "makes the first move", 0)
+           or BeginsWith(s, "The only possible move") then
+        begin
+            // "** You can't move ..." is an error, handled by NetText
+            if self.gMoveSent and BeginsWith(s, "You can't move") then return nil;
+            :Say(s);
+            :WantBoard(4000);
+            return true;
+        end;
+        if BeginsWith(s, self.gOppName && "moves") then
+        begin
+            self.gMarks := Array(0, nil);
+            foreach w in :Split(s, $ ) do
+            begin
+                d := StrPos(w, "-", 0);
+                if d and d > 0 then
+                begin
+                    t := :ToInt(SubStr(w, d + 1, StrLen(w) - d - 1));
+                    if t and self.gDir and self.gDir > 0 then t := 25 - t;
+                    if t then AddArraySlot(self.gMarks, t);
+                end;
+            end;
+            if self.boardView then self.boardView:Dirty();
+            return true;
+        end;
+        if BeginsWith(s, "Please move ") then return true;
+        return nil;
+    end,
+
+    MatchOver: func(s)
+    begin
+        :EnterLobby();
+        self.gMsg := s;
+        GetRoot():Notify(kNotifyAlert, "NewtonGammon", s);
+    end,
+
+    EnterLobby: func()
+    begin
+        :ResetBoard();
+        self.gMode := 'lobby;
+        self.gOppName := "";
+    end,
+
+    // ---------------- small text helpers ----------------
+
+    // split on one character; repeated spaces count as one
+    Split: func(s, ch)
+    begin
+        local out := Array(0, nil);
+        local len := StrLen(s);
+        local start := 0;
+        for i := 0 to len do
+            if i = len or s[i] = ch then
+            begin
+                if i > start or ch <> $  or len = 0 then
+                    AddArraySlot(out, SubStr(s, start, i - start));
+                start := i + 1;
+            end;
+        return out;
+    end,
+
+    // control characters, telnet codes and anything else that isn't plain
+    // text become spaces; then spaces at the ends are trimmed
+    CleanLine: func(s)
+    begin
+        local out := "";
+        local start := 0;
+        local len := StrLen(s);
+        local o;
+        for i := 0 to len - 1 do
+        begin
+            o := Ord(s[i]);
+            if o < 32 or o > 126 then
+            begin
+                out := out & SubStr(s, start, i - start) & " ";
+                start := i + 1;
+            end;
+        end;
+        if start = 0 then return :Trim(s);
+        return :Trim(out & SubStr(s, start, len - start));
+    end,
+
+    Trim: func(s)
+    begin
+        local a := 0;
+        local b := StrLen(s);
+        while a < b and s[a] = $  do a := a + 1;
+        while b > a and s[b - 1] = $  do b := b - 1;
+        return SubStr(s, a, b - a);
+    end,
+
+    IsDigits: func(s)
+    begin
+        if StrLen(s) = 0 then return nil;
+        for i := 0 to StrLen(s) - 1 do
+            if s[i] < $0 or s[i] > $9 then return nil;
+        return true;
+    end,
+
+    // first unsigned integer in s (leading spaces skipped), or nil
+    ToInt: func(s)
+    begin
+        local i := 0;
+        local len := StrLen(s);
+        local v := nil;
+        while i < len and s[i] = $  do i := i + 1;
+        while i < len and s[i] >= $0 and s[i] <= $9 do
+        begin
+            if not v then v := 0;
+            v := v * 10 + (Ord(s[i]) - Ord($0));
+            i := i + 1;
+        end;
+        return v;
+    end,
+
+    // like ToInt but allows a leading minus sign
+    ToSInt: func(s)
+    begin
+        if StrLen(s) > 1 and s[0] = $- then
+            return -(:ToInt(SubStr(s, 1, StrLen(s) - 1)));
+        return :ToInt(s);
+    end,
+
+    IsDottedIP: func(s)
+    begin
+        local parts := :Split(s, $.);
+        if Length(parts) <> 4 then return nil;
+        foreach part in parts do if not :IsDigits(part) then return nil;
+        return true;
+    end
+});
