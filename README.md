@@ -1,6 +1,6 @@
 # NewtonGammon
 
-Version 1.0.4. See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
+Version 1.0.5. See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
 
 A client for [FIBS](http://www.fibs.com), the First Internet Backgammon Server, for the MessagePad 2000/2100 (Newton OS 2.1). It's built the same way as NewtonGo and connects through Newton Internet Enabler.
 
@@ -8,7 +8,7 @@ A client for [FIBS](http://www.fibs.com), the First Internet Backgammon Server, 
 - Invite players from a list or by name, accept invitations, resume saved matches
 - Double, accept, reject and resign (single game, gammon or backgammon)
 - Private messages
-- Works upright and sideways
+- Works upright and sideways, and stays connected when you turn the screen
 
 ![Two screens from the test simulator](screenshots.png)
 
@@ -100,4 +100,4 @@ The same tests also run on the compiled package (`python3 tests/test_fibs.py -p`
 
 On the live fibs.com server, from Einstein: login, the player list, inviting a bot, starting a match and the bot's moves all work.
 
-**Not tested yet:** a real Newton, building in NTK, and on the live server: finishing a match, doubling, resigning and resuming.
+**Not tested yet:** a real Newton, building in NTK, turning the screen during a match (the same change works in NewtonHotline, in Einstein), and on the live server: finishing a match, doubling, resigning and resuming.

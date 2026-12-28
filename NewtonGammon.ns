@@ -16,7 +16,7 @@
 // =====================================================================
 
 // Version shown in About. Bumped with every change; see CHANGELOG.md.
-DefConst('kBgVersion, "1.0.4");
+DefConst('kBgVersion, "1.0.5");
 
 // what we tell FIBS we are (no spaces, 20 characters at most)
 DefConst('kBgClientName, "NewtonGammon_1.0");
@@ -301,8 +301,12 @@ DefConst('kBgToggles, [
     [14, "1", "notify"]         // tell us when players log out
 ]);
 
+// A slip stays open when the screen is turned, and is centred again
+DefConst('kBgTurnSlip, func() :SyncView());
+
 DefConst('kBgPrefsSlip, {
     _proto: protoFloatNGo,
+    ReorientToScreen: kBgTurnSlip,
     viewJustify: vjParentCenterH + vjParentCenterV,
     viewBounds: {left: 0, top: 0, right: 220, bottom: 84},
     viewQuitScript: func()
@@ -348,6 +352,7 @@ DefConst('kBgField, {
 
 DefConst('kBgLoginSlip, {
     _proto: protoFloatNGo,
+    ReorientToScreen: kBgTurnSlip,
     viewJustify: vjParentCenterH + vjParentCenterV,
     viewBounds: {left: 0, top: 0, right: 230, bottom: 150},
     viewQuitScript: func()
@@ -375,6 +380,7 @@ DefConst('kBgLoginSlip, {
 
 DefConst('kBgChatSlip, {
     _proto: protoFloatNGo,
+    ReorientToScreen: kBgTurnSlip,
     viewJustify: vjParentCenterH + vjParentCenterV,
     viewBounds: {left: 0, top: 0, right: 270, bottom: 100},
     viewQuitScript: func()
@@ -398,6 +404,7 @@ DefConst('kBgChatSlip, {
 
 DefConst('kBgInviteSlip, {
     _proto: protoFloatNGo,
+    ReorientToScreen: kBgTurnSlip,
     viewJustify: vjParentCenterH + vjParentCenterV,
     viewBounds: {left: 0, top: 0, right: 230, bottom: 78},
     viewQuitScript: func()
@@ -437,7 +444,6 @@ DefConst('kBgBase, {
     viewFormat: vfFillWhite + vfFrameBlack + vfPen(2),
     viewJustify: 0,
     viewBounds: {left: 0, top: 0, right: 240, bottom: 320},
-    ReorientToScreen: ROM_DefRotateFunc,
 
     stepChildren: [kBgStatusTemplate, kBgTheirTemplate, kBgBoardTemplate,
                    kBgMineTemplate, kBgLogTemplate,
@@ -457,7 +463,8 @@ DefConst('kBgBase, {
         if not self.gMe then
         begin
             self.gMode := 'offline;
-            self.gLog := Array(0, nil);
+            self.gLog := Array(0, nil);              // the messages as wrapped lines
+            self.gSaid := Array(0, nil);             // and as they came
             :LoadPrefs();
             :ResetBoard();
         end;
@@ -467,6 +474,20 @@ DefConst('kBgBase, {
     // Newton skip its first full drawing, so that waits until just afterwards.
     viewSetupDoneScript: func()
     begin
+        AddDelayedSend(self, 'FirstPaint, [], 50);
+        nil;
+    end,
+
+    // The screen has been turned.  The usual ROM_DefRotateFunc closes the
+    // application and opens it again; that would end the connection, and
+    // doing so in the middle of a rotation hangs the Newton.  So we stay
+    // open, take the new size, and make the child views again.
+    ReorientToScreen: func()
+    begin
+        :SyncView();                                 // runs viewSetupFormScript
+        :RedoChildren();
+        self.gLog := Array(0, nil);
+        foreach s in self.gSaid do :WrapLog(s);
         AddDelayedSend(self, 'FirstPaint, [], 50);
         nil;
     end,
@@ -1192,8 +1213,17 @@ DefConst('kBgBase, {
             SetValue(self.netBtn, 'text, netT);
     end,
 
-    // add to the message list under the board, wrapping long lines
+    // add to the message list under the board
     Say: func(s)
+    begin
+        AddArraySlot(self.gSaid, s);
+        if Length(self.gSaid) > kBgMaxLog then ArrayRemoveCount(self.gSaid, 0, 1);
+        :WrapLog(s);
+        :ShowLogLines();
+    end,
+
+    // split a message into lines that fit
+    WrapLog: func(s)
     begin
         local box := :Layout().logBox;
         local wide := Max((box.right - box.left) div 6, 20);
@@ -1209,7 +1239,6 @@ DefConst('kBgBase, {
         AddArraySlot(self.gLog, s);
         if Length(self.gLog) > kBgMaxLog then
             ArrayRemoveCount(self.gLog, 0, Length(self.gLog) - kBgMaxLog);
-        :ShowLogLines();
     end,
 
     ShowLogLines: func()

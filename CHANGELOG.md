@@ -3,6 +3,12 @@
 The version is set in `NewtonGammon.ns` (`kBgVersion`) and shown in the About slip.
 When you build a release, set the same number in NTK's Project Settings.
 
+## 1.0.5 (2026-12-28)
+
+- Turning the screen no longer closes and reopens the app, which ended the
+  connection and could hang. The match, a move half made, the messages and any
+  open slip all stay. The same fix was confirmed in NewtonHotline.
+
 ## 1.0.4 (2026-12-25)
 
 - The last line of the message list is no longer cut off.

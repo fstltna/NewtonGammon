@@ -132,6 +132,19 @@ def test_direction():
     n.tap(4); assert n.status() == "That checker can't move."
     n.tap(6); n.tap(0); n.tap(5); n.tap(5); n.click('Send'); n.run(10); assert n.take() == ['move 6-off 5-off']; ok(n)
 
+def test_turn():
+    """Turning the screen in a match keeps the match, a move half made, the messages and any slip."""
+    n = Newton(); login(n); n.line('Starting a new game with bob.', board(mine=(6, 5), can=2))
+    n.line('12 bob ' + 'a message long enough to need several lines ' * 3); n.tap(24)
+    n.click('Chat'); n.field(n.slips[-1], 'Say', 'half'); before = n.status(), n.v('logView')[sym('text')], list(n.v('gMe')), n.buttons()
+    for w, h in ((480, 274), (320, 434)):
+        n.turn(w, h); assert n.v('gNetState') == sym('connected') and len(n.slips) == 1 and list(n.v('gMe')) == before[2]
+        assert n.status() == before[0] and n.buttons() == before[3], (n.buttons(), before[3])
+        box = n.gbox(n.v('logView')); assert all(len(x) <= max((box[sym('right')] - box[sym('left')]) // 6, 20) for x in n.v('gLog'))
+        n.shot('/tmp/_draw.png')
+    assert n.v('logView')[sym('text')] == before[1]; n.click('Send', n.slips[-1]); n.run(10); assert n.take() == ['tell bob half']
+    n.turn(480, 274); n.tap(18); n.tap(13); n.tap(8); n.click('Send'); n.run(10); assert n.take() == ['move 24-18 13-8']; ok(n)
+
 def test_numbers():
     n = Newton()
     for a, b in (('0', '0'), ('9999', '9999'), ('23643', '23K'), ('866916', '866K'), ('1406870', '1.4M'), ('1037777', '1.0M')):
@@ -195,5 +208,5 @@ def test_draw():
         n.shot('/tmp/_draw.png')
     ok(n)
 
-for t in (lambda: test_session(True), lambda: test_session(False), test_direction, test_numbers, test_failures, test_rules, test_draw): t()
+for t in (lambda: test_session(True), lambda: test_session(False), test_direction, test_turn, test_numbers, test_failures, test_rules, test_draw): t()
 print('all tests passed')
