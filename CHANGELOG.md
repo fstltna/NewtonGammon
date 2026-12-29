@@ -3,6 +3,12 @@
 The version is set in `NewtonGammon.ns` (`kBgVersion`) and shown in the About slip.
 When you build a release, set the same number in NTK's Project Settings.
 
+## 1.0.6 (2026-12-28)
+
+- Turning the screen: the app now lays itself out just after the rotation
+  instead of during it, because 1.0.5 could lock up in Einstein, even offline.
+  The same fix was confirmed there in NewtonHotline 1.0.3.
+
 ## 1.0.5 (2026-12-28)
 
 - Turning the screen no longer closes and reopens the app, which ended the

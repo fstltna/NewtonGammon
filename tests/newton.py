@@ -121,7 +121,7 @@ class Newton:
         """rotate, as the ROM's FixupDisplay does; nothing may close or touch the network"""
         s.w, s.h = w, h; s.turning = True
         for v in [s.base] + s.slips: assert s.ip.lookup(v, sym('ReorientToScreen'), False)[1]; s.ip.send(v, 'ReorientToScreen', [])
-        s.turning = False; s.run(100)
+        s.turning = False; s.run(700)
     def close(s, v):
         assert not s.turning, 'closed while the screen was turning'
         s.ip.send(v, 'viewQuitScript', [])

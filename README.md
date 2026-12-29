@@ -1,6 +1,6 @@
 # NewtonGammon
 
-Version 1.0.5. See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
+Version 1.0.6. See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
 
 A client for [FIBS](http://www.fibs.com), the First Internet Backgammon Server, for the MessagePad 2000/2100 (Newton OS 2.1). It's built the same way as NewtonGo and connects through Newton Internet Enabler.
 
