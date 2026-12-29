@@ -100,4 +100,4 @@ The same tests also run on the compiled package (`python3 tests/test_fibs.py -p`
 
 On the live fibs.com server, from Einstein: login, the player list, inviting a bot, starting a match and the bot's moves all work.
 
-**Not tested yet:** a real Newton, building in NTK, turning the screen during a match (the same change works in NewtonHotline, in Einstein), and on the live server: finishing a match, doubling, resigning and resuming.
+**Not tested yet:** a real Newton, building in NTK, turning the screen in the middle of a match (turning it is confirmed in Einstein), and on the live server: finishing a match, doubling, resigning and resuming.
